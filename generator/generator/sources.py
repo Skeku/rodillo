@@ -1,0 +1,443 @@
+"""Downloads for the area, cached in data/cache/. Only rectangles rounded to kilometers are sent, never the track.
+
+Terrain, orthophoto and LiDAR map: IGN/CNIG (CC BY 4.0). Streets, railways, rivers and houses: OpenStreetMap (ODbL).
+"""
+
+import hashlib
+import io
+import json
+import math
+import re
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+from scipy import ndimage as ndi
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = ROOT / "data" / "cache"
+ATTRIBUTION = "© OpenStreetMap contributors (ODbL) · © IGN/CNIG (CC BY 4.0) · © Dirección General del Catastro · © Ministerio para la Transición Ecológica y el Reto Demográfico · Overture Maps Foundation"
+WCS = "https://servicios.idee.es/wcs-inspire/mdt"
+WCS_HEIGHTS = "https://wcs-mds.idee.es/mds"
+PNOA = "https://www.ign.es/wms-inspire/pnoa-ma"
+LIDAR = "https://wms-mapa-lidar.idee.es/lidar"
+OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+HIGHWAY_TYPES = (
+    "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian|cycleway|path|track|footway"
+    "|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link"
+)
+FILTERS = (
+    f'way["highway"~"^({HIGHWAY_TYPES})$"]',
+    'way["railway"~"^(rail|narrow_gauge)$"]',
+    'way["waterway"~"^(river|stream)$"]',
+    'way["building"]',
+    'node["place"~"^(town|village|hamlet|suburb)$"]',
+    'node["highway"="milestone"]',
+    'way["landuse"]',
+    'way["natural"]',
+    'way["power"~"^(line|minor_line)$"]',
+    'way["barrier"~"^(wall|retaining_wall|guard_rail)$"]',
+)
+# What makes a place recognizable: street furniture, lone trees, fences, mine headframes and water with its shore.
+DETAIL_FILTERS = (
+    'node["highway"~"^(street_lamp|crossing|traffic_signals|stop|give_way|bus_stop)$"]',
+    'node["natural"="tree"]',
+    'node["power"~"^(tower|pole)$"]',
+    'way["barrier"]',
+    'nwr["man_made"]',
+    'nwr["historic"]',
+    'nwr["amenity"]',
+    'way["leisure"]',
+    'nwr["shop"]',
+    'nwr["tourism"]',
+    'way["bridge"]',
+    'way["area:highway"]',
+    'nwr["railway"~"^(station|halt|platform|level_crossing|signal_box)$"]',
+    'relation["natural"="water"]',
+    'relation["natural"="wood"]',
+    'relation["landuse"]',
+    'relation["building"]',
+)
+# Kept separate, to avoid downloading everything above again.
+SQUARE_FILTERS = (
+    'way["place"="square"]',
+    'relation["place"="square"]',
+    'way["highway"="pedestrian"]["area"="yes"]',
+    'relation["highway"="pedestrian"]',
+)
+PHOTO_CELL, OSM_CELL, RELIEF_CELL = 4000, 3000, 6000
+MB = {"relief": 0.081, "orthophoto": 0.70, "lidar": 0.25, "osm": 0.05}  # per km², measured on the pilot kilometer
+
+
+class NoData(Exception):
+    """Failure that is shown to the person as is."""
+
+
+@dataclass(frozen=True)
+class Box:
+    """EPSG:25830, in meters."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+    @property
+    def width(self):
+        return self.x1 - self.x0
+
+    @property
+    def high(self):
+        return self.y1 - self.y0
+
+    @property
+    def km2(self):
+        return self.width * self.high / 1e6
+
+    def grid_cells(self, side):
+        """All those in the rectangle, including those the route does not pass through: requesting only those would draw the track."""
+        for y in np.arange(self.y0, self.y1, side):
+            for x in np.arange(self.x0, self.x1, side):
+                yield Box(float(x), float(y), float(min(x + side, self.x1)), float(min(y + side, self.y1)))
+
+
+def to_utm(lonlat):
+    from pyproj import Transformer
+
+    return np.stack(Transformer.from_crs(4326, 25830, always_xy=True).transform(*np.asarray(lonlat).T), 1)
+
+
+def rectangle_area(lonlat, margin: float) -> Box:
+    lon, lat = np.asarray(lonlat).T
+    if lon.min() < -9.6 or lon.max() > 4.6 or lat.min() < 35.7 or lat.max() > 44:
+        raise NoData("This area is not in the IGN maps")
+    p = to_utm(lonlat)
+    a, b = p.min(0) - margin, p.max(0) + margin
+    km = 1000
+    return Box(*(math.floor(v / km) * km for v in a), *(math.ceil(v / km) * km for v in b))
+
+
+# ---------- network ----------
+
+
+def _cache_key(url, params, data):
+    return hashlib.sha1(json.dumps([url, params, data], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _ca_bundle():
+    """Catastro does not send its intermediate certificate (FNMT). It is added to the usual ones: the connection is still fully verified."""
+    import certifi
+
+    f = CACHE / "certificates.pem"
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(
+        Path(certifi.where()).read_bytes()
+        + b"\n"
+        + b"".join(p.read_bytes() for p in sorted((Path(__file__).parent / "certificates").glob("*.pem")))
+    )
+    return str(f)
+
+
+def _request(url, params, data):
+    import requests
+
+    own = "catastro.hacienda.gob.es" in url
+    return requests.request(
+        "POST" if data else "GET",
+        url,
+        params=params,
+        data=data,
+        timeout=120,
+        headers={"User-Agent": "local-terrain"},
+        verify=_ca_bundle() if own else True,
+    )
+
+
+def download(url, params=None, data=None, extension="bin", valid=lambda b: True):
+    f = CACHE / f"{_cache_key(url, params, data)}.{extension}"
+    if f.exists():
+        return f.read_bytes()
+    r = _request(url, params, data)
+    if r.status_code != 200 or b"ExceptionReport" in r.content[:600] or not valid(r.content):
+        raise RuntimeError(f"{r.status_code} {r.content[:160]!r}")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    t = f.with_suffix(".part")
+    t.write_bytes(r.content)
+    t.rename(f)  # a partial download is never left in the cache
+    return r.content
+
+
+def _with_retries(what, where, tries=4):
+    for i in range(tries):
+        try:
+            return what()
+        except Exception as e:
+            if i == tries - 1:
+                raise NoData(f"Could not download {where}. Try again: what is already downloaded is reused") from e
+            time.sleep(5 * (i + 1))
+
+
+# ---------- layers ----------
+
+
+def fill_holes(z, cap=100, x0=0.0, y0=0.0, step=1.0):
+    bad_value = ~np.isfinite(z) | (z < -100)
+    if not bad_value.any():
+        return z
+    blobs, _ = ndi.label(bad_value)
+    size = np.bincount(blobs.ravel())[1:]
+    if size.max() > cap:
+        f, c = ndi.center_of_mass(blobs == size.argmax() + 1)
+        raise NoData(f"Missing relief at x {x0 + c * step:.0f}, y {y0 + f * step:.0f}: {size.max()} cells in a row")
+    i = ndi.distance_transform_edt(bad_value, return_distances=False, return_indices=True)
+    return z[tuple(i)]
+
+
+def _relief_cell(c: Box, step):
+    import tifffile
+
+    p = [
+        ("SERVICE", "WCS"),
+        ("VERSION", "2.0.1"),
+        ("REQUEST", "GetCoverage"),
+        ("COVERAGEID", "Elevacion25830_5"),
+        ("SUBSET", f"x({c.x0 - 10},{c.x1 + 10})"),
+        ("SUBSET", f"y({c.y0 - 10},{c.y1 + 10})"),
+        ("FORMAT", "image/tiff"),
+    ]
+    b = _with_retries(lambda: download(WCS, p, extension="tif"), "the relief")
+    with tifffile.TiffFile(io.BytesIO(b)) as t:
+        pag = t.pages[0]
+        z = pag.asarray().astype("float32")
+        px, py = pag.tags["ModelPixelScaleTag"].value[:2]
+        _, _, _, offset_x, oy, _ = pag.tags["ModelTiepointTag"].value[:6]
+    z = z[::-1]
+    south, west = oy - (z.shape[0] - 0.5) * py, offset_x + 0.5 * px
+    f, k = np.mgrid[0 : round(c.high / step) + 1, 0 : round(c.width / step) + 1] * step
+    # Nearest neighbor where there is a gap, so the null value is not mixed with good elevations.
+    z = np.where(np.isfinite(z) & (z > -100), z, np.nan)
+    return ndi.map_coordinates(z, [(f + c.y0 - south) / py, (k + c.x0 - west) / px], order=1, mode="nearest").astype("float32")
+
+
+def businesses(bounds: Box) -> list[dict]:
+    """Overture Maps bars and shops in the rectangle: name, class, location and confidence. Downloaded once and saved."""
+    f = CACHE / f"{_cache_key('overture', [bounds.x0, bounds.y0, bounds.x1, bounds.y1], None)}.businesses.json"
+    if f.exists():
+        return json.loads(f.read_text())
+
+    def ask():
+        import duckdb
+        from pyproj import Transformer
+
+        r = _request("https://overturemaps-us-west-2.s3.amazonaws.com/", {"list-type": "2", "prefix": "release/", "delimiter": "/"}, None)
+        version = sorted(re.findall(r"<Prefix>release/([^/<]+)/</Prefix>", r.text))[-1]
+        lon, lat = Transformer.from_crs(25830, 4326, always_xy=True).transform(
+            [bounds.x0, bounds.x1, bounds.x0, bounds.x1], [bounds.y0, bounds.y0, bounds.y1, bounds.y1]
+        )
+        c = duckdb.connect()
+        c.execute("install httpfs; load httpfs; set s3_region='us-west-2'")
+        rows = c.execute(
+            "select names.primary, taxonomy.primary, confidence, operating_status, bbox.xmin, bbox.ymin from read_parquet(?) where bbox.xmin between ? and ? and bbox.ymin between ? and ?",
+            [f"s3://overturemaps-us-west-2/release/{version}/theme=places/type=place/*", min(lon), max(lon), min(lat), max(lat)],
+        ).fetchall()
+        return [dict(zip(("name", "category", "confidence", "state", "lon", "lat"), v)) for v in rows]
+
+    out = _with_retries(ask, "the Overture businesses", 2)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(out, ensure_ascii=False))
+    return out
+
+
+def house_heights(bounds: Box, step: float = 2.5, layer: str = "mdsn_e025") -> np.ndarray:
+    """Meters above ground measured by IGN laser: buildings (`mdsn_e025`) or trees (`mdsn_v025`). Cell [0, 0] is the southwest one."""
+    import tifffile
+
+    out = np.zeros((round(bounds.high / step), round(bounds.width / step)), "float32")
+    for c in bounds.grid_cells(RELIEF_CELL):
+        p = [
+            ("SERVICE", "WCS"),
+            ("VERSION", "2.0.1"),
+            ("REQUEST", "GetCoverage"),
+            ("COVERAGEID", layer),
+            ("SUBSET", f"x({c.x0 - 10},{c.x1 + 10})"),
+            ("SUBSET", f"y({c.y0 - 10},{c.y1 + 10})"),
+            ("FORMAT", "image/tiff"),
+        ]
+        b = _with_retries(
+            lambda: download(WCS_HEIGHTS, p, extension="tif", valid=lambda b: b[:2] in (b"II", b"MM")), "the building heights"
+        )
+        with tifffile.TiffFile(io.BytesIO(b)) as t:
+            pag = t.pages[0]
+            z = pag.asarray().astype("float32")[::-1]
+            px, py = pag.tags["ModelPixelScaleTag"].value[:2]
+            _, _, _, offset_x, oy, _ = pag.tags["ModelTiepointTag"].value[:6]
+        f, k = (np.arange(round(v / step)) * step + step / 2 for v in (c.high, c.width))
+        i = np.clip(((f + c.y0 - (oy - z.shape[0] * py)) / py).astype(int), 0, z.shape[0] - 1)
+        j = np.clip(((k + c.x0 - offset_x) / px).astype(int), 0, z.shape[1] - 1)
+        a, b2 = round((c.y0 - bounds.y0) / step), round((c.x0 - bounds.x0) / step)
+        out[a : a + len(f), b2 : b2 + len(k)] = np.where((z > 0) & (z < 250), z, 0)[np.ix_(i, j)]
+    return out
+
+
+def relief(bounds: Box, step: float = 5.0) -> np.ndarray:
+    """Nodes every `step` meters. Row 0 is south."""
+    z = np.full((round(bounds.high / step) + 1, round(bounds.width / step) + 1), np.nan, "float32")
+    for c in bounds.grid_cells(RELIEF_CELL):
+        q = _relief_cell(c, step)
+        f, k = round((c.y0 - bounds.y0) / step), round((c.x0 - bounds.x0) / step)
+        z[f : f + q.shape[0], k : k + q.shape[1]] = q
+    return fill_holes(z, x0=bounds.x0, y0=bounds.y0, step=step)
+
+
+def _fetch_map(url, layer, bounds, meters, image_format, name):
+    from PIL import Image
+
+    out = np.zeros((round(bounds.high / meters), round(bounds.width / meters), 3), "uint8")
+
+    def open(b):
+        return Image.open(io.BytesIO(b), formats=("PNG", "JPEG"))
+
+    for c in bounds.grid_cells(PHOTO_CELL * meters if meters > 2 else PHOTO_CELL):
+        an, al = round(c.width / meters), round(c.high / meters)
+        p = dict(
+            SERVICE="WMS",
+            VERSION="1.3.0",
+            REQUEST="GetMap",
+            LAYERS=layer,
+            STYLES="",
+            CRS="EPSG:25830",
+            BBOX=f"{c.x0:.1f},{c.y0:.1f},{c.x1:.1f},{c.y1:.1f}",
+            WIDTH=an,
+            HEIGHT=al,
+            FORMAT=image_format,
+        )
+
+        def good(b, size=(an, al)):
+            im = open(b)
+            if im.size != size:  # checked before decompressing
+                return False
+            im.load()
+            return True
+
+        b = _with_retries(lambda: download(url, p, extension="img", valid=good), name)
+        im = np.asarray(open(b).convert("RGB"))[::-1]
+        f, k = round((c.y0 - bounds.y0) / meters), round((c.x0 - bounds.x0) / meters)
+        out[f : f + al, k : k + an] = im
+    return out
+
+
+def orthophoto(bounds: Box) -> np.ndarray:
+    """1 m per pixel, row 0 to the south."""
+    return _fetch_map(PNOA, "OI.OrthoimageCoverage", bounds, 1, "image/jpeg", "the orthophoto")
+
+
+def far_orthophoto(bounds: Box) -> np.ndarray:
+    """10 m per pixel, for the background mountains."""
+    return _fetch_map(PNOA, "OI.OrthoimageCoverage", bounds, 10, "image/jpeg", "the orthophoto")
+
+
+def lidar(bounds: Box) -> np.ndarray:
+    """2 m per pixel, row 0 to the south."""
+    return _fetch_map(LIDAR, "EL.GridCoverage", bounds, 2, "image/png", "the LiDAR map")
+
+
+def _overpass_query(c: Box, parse_filters=FILTERS):
+    from pyproj import Transformer
+
+    lon, lat = Transformer.from_crs(25830, 4326, always_xy=True).transform([c.x0, c.x1, c.x0, c.x1], [c.y0, c.y0, c.y1, c.y1])
+    q = f"{min(lat):.4f},{min(lon):.4f},{max(lat):.4f},{max(lon):.4f}"
+    return f"[out:json][timeout:90];({''.join(f'{f}({q});' for f in parse_filters)});out body geom;"
+
+
+_BBOX = re.compile(r"\((-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\);")
+
+
+def _osm_neighbors(query_text):
+    """The same, if already downloaded for other routes in the area: the rectangle has to be fully covered."""
+    s, o, n, e = map(float, _BBOX.search(query_text).groups())
+    query_template, exists = _BBOX.sub("();", query_text), []
+    for t in CACHE.glob("*.txt"):
+        q = t.read_text().split("\n", 2)[-1].strip()
+        if _BBOX.sub("();", q) == query_template and t.with_suffix(".json").exists():
+            c = tuple(map(float, _BBOX.search(q).groups()))
+            if c[0] < n and c[2] > s and c[1] < e and c[3] > o:
+                exists.append((c, t.with_suffix(".json")))
+    lat, lon = np.meshgrid(np.linspace(s, n, 40), np.linspace(o, e, 40))
+    inside = np.zeros(lat.shape, bool)
+    for (a, b, c, d), _ in exists:
+        inside |= (lat >= a) & (lat <= c) & (lon >= b) & (lon <= d)
+    if not exists or not inside.all():
+        return None
+    return [x for _, f in exists for x in json.loads(f.read_bytes())["elements"]]
+
+
+_server_down = False
+
+
+def _osm_from_extract(query_text):
+    global _server_down
+    from . import extract
+
+    try:
+        v = extract.run_query(query_text, tuple(map(float, _BBOX.search(query_text).groups())), CACHE / "osm", download)
+    except Exception:
+        return None
+    _server_down = _server_down or v is not None
+    return v
+
+
+def _osm_cell(query_text, tries=12):
+    if not (CACHE / f"{_cache_key('osm', None, query_text)}.json").exists() and (v := _osm_neighbors(query_text)):
+        return v
+    if _server_down and (v := _osm_from_extract(query_text)) is not None:
+        return v
+    for i in range(tries):
+        url = OVERPASS[i % 2]
+        # The cache does not distinguish servers: the same query is valid wherever it comes from.
+        f = CACHE / f"{_cache_key('osm', None, query_text)}.json"
+        if f.exists():
+            return json.loads(f.read_bytes())["elements"]
+        try:
+            r = _request(url, None, {"data": query_text})
+            if r.status_code == 200:
+                d = json.loads(r.content)
+                if "elements" in d and "error" not in str(d.get("remark", "")).lower():
+                    CACHE.mkdir(parents=True, exist_ok=True)
+                    f.write_bytes(r.content)
+                    f.with_suffix(".txt").write_text(f"{datetime.now(timezone.utc).isoformat()}\n{url}\n{query_text}\n")
+                    time.sleep(2)
+                    return d["elements"]
+            waiting = 30 if r.status_code in (429, 504) else 5
+        except Exception:
+            waiting = 5
+        time.sleep(waiting)
+        if (
+            i >= 1 and (v := _osm_from_extract(query_text)) is not None
+        ):  # on the second failure, stop insisting: the whole region, in one go
+            return v
+    raise NoData("OpenStreetMap is not responding. Try again in a few minutes: what is already downloaded is reused")
+
+
+def osm(bounds: Box, progress=lambda n, total_count: None, parse_filters=FILTERS, remaining_count: list | None = None) -> list[dict]:
+    """With `remainingCount`, what cannot be downloaded does not stop the route: it is noted there and we carry on."""
+    grid_cells, out = list(bounds.grid_cells(OSM_CELL)), {}
+    for i, c in enumerate(grid_cells):
+        progress(i, len(grid_cells))
+        try:
+            fetched = _osm_cell(_overpass_query(c, parse_filters), 12 if remaining_count is None else 2)
+        except NoData:
+            if remaining_count is None:
+                raise
+            remaining_count.append(i)
+            continue
+        for e in fetched:
+            out[(e["type"], e["id"])] = e
+    return list(out.values())
+
+
+def estimate(near: Box, far: Box) -> dict:
+    n = lambda c, side: sum(1 for _ in c.grid_cells(side))
+    mb = far.km2 * MB["relief"] + near.km2 * (MB["orthophoto"] + MB["lidar"] + MB["osm"])
+    return {"request_count": n(far, RELIEF_CELL) + 2 * n(near, PHOTO_CELL) + n(near, OSM_CELL), "mb": round(mb)}

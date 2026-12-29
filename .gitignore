@@ -1,0 +1,33 @@
+# Local only: rides, downloaded maps, generated routes, personal notes
+data/
+private/
+CLAUDE.md
+CLAUDE.local.md
+HANDOFF.md
+.claude/
+*.gpx
+*.fit
+*.tcx
+*.route
+!app/public/demo/demo.route
+!generator/examples/demo.gpx
+app/public/routes/
+app/ios/App/local.xcconfig
+
+# Dependencies and builds
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+app/ios/App/build/
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+!generator/generator/certificates/*.pem
+*.p12
+*.mobileprovision
+
+.DS_Store

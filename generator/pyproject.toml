@@ -1,0 +1,31 @@
+[project]
+name = "route-generator"
+version = "0.1.0"
+description = "Turns a bike ride into a 3D route for the app"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "scipy",
+    "pillow",
+    "pyproj",
+    "tifffile",
+    "imagecodecs",
+    "requests",
+    "shapely>=2.2.0",
+    "pyshp>=3.2.0",
+    "laspy[lazrs]>=2.7.0",
+    "duckdb>=2.0.1",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140

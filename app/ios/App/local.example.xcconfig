@@ -1,0 +1,4 @@
+// Copy to local.xcconfig and fill in. That file is ignored by git.
+PRODUCT_BUNDLE_IDENTIFIER = com.example.trainer
+DEVELOPMENT_TEAM = YOURTEAMID
+IPAD_UDID = 00000000-0000000000000000

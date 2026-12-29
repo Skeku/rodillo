@@ -1,0 +1,28 @@
+{
+  "name": "rodillo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && rm -rf dist/routes",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "9.0.0",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/device": "9.0.3",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/ios": "9.2.1",
+    "@capacitor/share": "9.0.3",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1",
+    "@types/three": "0.188.0",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

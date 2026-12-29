@@ -1,0 +1,6 @@
+dist
+public
+ios
+node_modules
+package-lock.json
+*.json

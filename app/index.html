@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<!-- Nothing is loaded from outside: this makes sure of it. `capacitor:` is the scheme of the app itself on iOS; `ws:`, the development server. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor:; style-src 'self' 'unsafe-inline' capacitor:; img-src 'self' capacitor: blob: data:; media-src 'self' capacitor: blob: data:; connect-src 'self' capacitor: blob: data: ws://localhost:*; worker-src 'self' capacitor: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Rodillo</title>
+</head>
+<body><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
+</html>
