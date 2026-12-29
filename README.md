@@ -6,7 +6,9 @@ An iPad app that works offline, with no account and no subscription. In English 
 
 <img src="docs/media/hero.webp" alt="Six scenes from the app: riding a bridge over an estuary, a village street, a climb, an interval workout, a car overtaking and the drone view" width="100%">
 
-[Try it in two minutes](#try-it-in-two-minutes) · [How it works](#how-it-works) · [Use your own rides](#use-your-own-rides) · [Architecture](docs/architecture.md)
+**[Ride the demo in your browser](https://rodillo-demo.netlify.app)**: one click, with a simulated trainer.
+
+[Run it on your computer](#try-it-in-two-minutes) · [How it works](#how-it-works) · [Use your own rides](#use-your-own-rides) · [Architecture](docs/architecture.md)
 
 ## What makes it different
 
@@ -46,7 +48,7 @@ The code tries to be readable, comments included, because the point of sharing i
 
 ## Try it in two minutes
 
-No trainer, iPad or ride needed: there is a demo route and a simulated trainer. You need [Node 24](https://nodejs.org).
+The quickest way is [the web demo](https://rodillo-demo.netlify.app). To run the whole app on your computer, no trainer, iPad or ride is needed either: there is a demo route and a simulated trainer. You need [Node 24](https://nodejs.org).
 
 ```bash
 npm --prefix app ci
