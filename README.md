@@ -56,7 +56,7 @@ npm --prefix app ci
 npm --prefix app run dev -- --port 5200
 ```
 
-Open `http://localhost:5200`, press **Try the demo route**, open it, turn on **Simulated data** and start. The demo runs 12 km along the Cantabrian coast, from San Vicente de la Barquera to Comillas.
+Open `http://localhost:5200`, press **Try the demo route**, open it, turn on **Simulated data**, press **Connect** next to the trainer and start. The demo runs 12 km along the Cantabrian coast, from San Vicente de la Barquera to Comillas.
 
 ## Use your own rides
 
