@@ -1,25 +1,30 @@
 import type { Vehicle } from '../world/traffic';
 
-/** Like the radar of a rear light: warns of who is coming up from behind. Math and sound, no graphics. */
-const BEEP_RANGE = 80,
-  /** Seconds between beeps: a line of cars is a single alert. */ HUSH = 3;
+/** Like the radar of a rear light: warns of who is about to pass you from behind. Math and sound, no graphics.
+ * Whoever waits behind for a gap is not announced until pulling out: the beep used to come long before, just as an oncoming car went by. */
+const NOTICE = 6 /* seconds before being alongside */,
+  CLOSE = 10 /* meters: this near, it beeps even if still picking up speed */,
+  /** Seconds between beeps: a line of cars is a single alert. */ HUSH = 3,
+  /** Whoever gives up and tries again later is announced again. */ AGAIN = 10;
 export class Radar {
-  private seenOnes = new Set<number>();
-  private does = Infinity;
-  /** Returns whether it's time to beep. Those arriving while you're stopped are taken as seen. */
+  private clock = 0;
+  private last = -Infinity;
+  private announced = new Map<number, number>();
+  /** Returns whether it's time to beep. */
   watch(vehicles: readonly Vehicle[], m: number, kmh: number, dt: number): boolean {
-    this.does += dt;
+    this.clock += dt;
+    if (kmh < 3) return false;
     let isNew = false;
     for (const q of vehicles) {
-      const d = m - q.s;
-      if (q.dir < 0 || d <= 3 || d > BEEP_RANGE || q.v < kmh / 3.6 + 0.8 || this.seenOnes.has(q.id)) continue;
-      this.seenOnes.add(q.id);
-      isNew = true;
+      const d = m - q.s,
+        faster = q.v - kmh / 3.6;
+      if (q.dir < 0 || !q.overtakes || d <= 3 || faster <= 0 || (d > CLOSE && d > faster * NOTICE)) continue;
+      if (this.clock - (this.announced.get(q.id) ?? -Infinity) >= AGAIN) isNew = true;
+      this.announced.set(q.id, this.clock);
     }
-    if (!isNew) return false;
-    const beeps = kmh >= 3 && this.does >= HUSH;
-    this.does = 0;
-    return beeps;
+    if (!isNew || this.clock - this.last < HUSH) return false;
+    this.last = this.clock;
+    return true;
   }
 }
 type Box = Pick<Storage, 'getItem' | 'setItem'>;

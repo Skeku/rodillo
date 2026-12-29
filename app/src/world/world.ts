@@ -34,6 +34,8 @@ const DETAIL = 750,
   /** Side, in chunks, of each backdrop sector. */ SECTOR = 8,
   SMALL_ONES: Part[] = ['shoulder', 'sidewalk', 'wall', 'guardrail', 'posts', 'streets', 'marks', 'ballast', 'rails', 'patches'],
   CAST_SHADOW: Part[] = ['wall', 'guardrail', 'posts', 'buildings'];
+/** The slab of a bridge is part of the sidewalk. Without its shadow, those of the railing, the cars and the rider went through the roadway and showed up again on the water. */
+const hasBridge = (o: ChunkReady['objects']): boolean => [...(o.roadways ?? []), ...(o.streets ?? [])].some((c) => c.bridge);
 const insideOf = (p: [number, number][], x: number, z: number): boolean => {
   let yes = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
@@ -328,7 +330,7 @@ export class World {
           o = new Mesh(geometryData(m), mat);
         o.name = k;
         o.receiveShadow = true;
-        o.castShadow = CAST_SHADOW.includes(k);
+        o.castShadow = CAST_SHADOW.includes(k) || (k === 'sidewalk' && hasBridge(t.objects));
         if (m.basic) o.userData.basic = m.basic;
         if (m.far) {
           o.userData.far = m.far;

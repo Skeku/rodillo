@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
-import type { Vehicle } from '../src/world/traffic';
+import { mountRoute } from '../src/route/route';
+import { Traffic, type Vehicle } from '../src/world/traffic';
+import { meta, real } from './madeUp';
 import { Horn, withRadar, saveRadar, radarBeep, Radar } from '../src/valley/radar';
 
 const who = (q: Partial<Vehicle>): Vehicle => ({
@@ -12,7 +14,7 @@ const who = (q: Partial<Vehicle>): Vehicle => ({
   taste: 14,
   lat: 1.5,
   vlat: 0,
-  overtakes: false,
+  overtakes: true,
   greets: false,
   cuts: false,
   waiting: 0,
@@ -20,7 +22,7 @@ const who = (q: Partial<Vehicle>): Vehicle => ({
 });
 const approach = (r: Radar, q: Partial<Vehicle>, kmh = 25, dt = 0.1) => {
   let n = 0;
-  for (let t = 0, m = 1000, s = 870; t < 30; t += dt) {
+  for (let t = 0, m = 1000, s = 870; t < 60; t += dt) {
     m += (kmh / 3.6) * dt;
     s += (q.v ?? 14) * dt;
     if (r.watch([who({ ...q, s: q.dir === -1 ? 2 * m - s : s })], m, kmh, dt)) n++;
@@ -34,11 +36,44 @@ test('beeps once for each one approaching from behind, whether car, motorbike or
     1, 1, 1,
   ]);
 });
-test('warns with margin: before it is within 50 m', () => {
+test('warns between two and six seconds before being alongside', () => {
   const r = new Radar();
   let d = 0;
   for (let s = 870; s < 1000 && !d; s += 0.5) if (r.watch([who({ s })], 1000, 25, 0.04)) d = 1000 - s;
-  expect(d).toBeGreaterThan(50);
+  const seconds = d / (14 - 25 / 3.6);
+  expect(seconds).toBeGreaterThan(2);
+  expect(seconds).toBeLessThanOrEqual(6);
+});
+test('whoever waits behind is not announced until pulling out to overtake', () => {
+  const r = new Radar(),
+    behind = { s: 986, v: 25 / 3.6, overtakes: false };
+  for (let t = 0; t < 20; t += 0.1) expect(r.watch([who(behind)], 1000, 25, 0.1)).toBe(false);
+  expect(r.watch([who({ ...behind, v: 10, overtakes: true })], 1000, 25, 0.1)).toBe(true);
+});
+test('in real traffic, a beep means that somebody passes you, and nobody passes unannounced', () => {
+  const r = mountRoute(meta({ extent: 12000 }), new Float32Array(Array.from({ length: 6001 }, (_, i) => [i * 2, 0, 0, 0, 7]).flat()), real());
+  let a = 7,
+    m = 200,
+    clock = 0;
+  const t = new Traffic(r, 'normal', () => (a = (a * 16807) % 2147483647) / 2147483647),
+    radar = new Radar(),
+    beeps: number[] = [],
+    passes: number[] = [],
+    before = new Map<number, number>();
+  while (m < r.extent - 200) {
+    m += (25 / 3.6) * 0.05;
+    clock += 0.05;
+    const v = t.move(m, 25, 0.05);
+    if (radar.watch(v, m, 25, 0.05)) beeps.push(clock);
+    for (const q of v) {
+      if (q.dir > 0 && (before.get(q.id) ?? 1) < 0 && q.s >= m) passes.push(clock);
+      before.set(q.id, q.s - m);
+    }
+  }
+  expect(passes.length).toBeGreaterThan(8);
+  const useless = beeps.filter((b) => b < clock - 12 && !passes.some((p) => p > b && p < b + 12));
+  expect(useless.length).toBeLessThanOrEqual(beeps.length * 0.05); // now and then one pulls out and thinks better of it
+  expect(passes.filter((p) => !beeps.some((b) => b < p && p - b < 12))).toEqual([]);
 });
 test('oncoming, slower or already-ahead traffic does not beep', () => {
   const r = new Radar();
@@ -63,10 +98,9 @@ test('a queue arriving together beeps once, not a burst', () => {
   }
   expect(n).toBe(1);
 });
-test('it does not beep when stopped, nor on setting off for those that had already arrived', () => {
+test('it does not beep when stopped', () => {
   const r = new Radar();
-  expect(r.watch([who({ s: 960 })], 1000, 0, 0.1)).toBe(false);
-  expect(r.watch([who({ s: 962 })], 1001, 20, 0.1)).toBe(false);
+  for (let s = 870; s < 1000; s += 0.5) expect(r.watch([who({ s })], 1000, 0, 0.04)).toBe(false);
 });
 test('it is on by default and can be turned off', () => {
   const m = new Map<string, string>(),
