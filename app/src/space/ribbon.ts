@@ -72,6 +72,14 @@ export function sweep(
   }
   return o;
 }
+/** How many stars a stretch of fence has on each side, evenly spread. */
+export const starCount = (q: { start: number; until: number }): number => Math.round((q.until - q.start) / 1.9);
+/** Counts the stars of the fence along the road, for whatever reflects them: star `i` stands at `i + 0.5`. The second number is 0 where there is no such fence. */
+export function fenceAt(rails: readonly { start: number; until: number; kind: string }[], s: number): [count: number, there: number] {
+  const away = (q: { start: number; until: number }) => Math.max(q.start - s, s - q.until, 0),
+    near = rails.filter((q) => q.kind === 'stars').sort((a, b) => away(a) - away(b))[0];
+  return near ? [((s - near.start) / (near.until - near.start)) * starCount(near), away(near) ? 0 : 1] : [0, 0];
+}
 /** Stretches of at most `size` meters that cover a range, to draw only what is in view. */
 export function pieces(from: number, until: number, size: number): [number, number][] {
   const n = Math.max(1, Math.ceil((until - from) / size - 1e-6));

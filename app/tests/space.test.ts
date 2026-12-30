@@ -6,7 +6,8 @@ import { Simulated } from '../src/trainer/simulated';
 import { Session } from '../src/trainer/trainer';
 import { Journey } from '../src/workout/journey';
 import { bankAt, FIELDS, lane, mountRoute, pointAt, type Meta, type Route } from '../src/route/route';
-import { frameAt, pieces, sweep } from '../src/space/ribbon';
+import { createMeteor } from '../src/space/sky';
+import { fenceAt, frameAt, pieces, starCount, sweep } from '../src/space/ribbon';
 import { emptyLife } from '../src/space/world';
 import type { Uniforms } from '../src/space/road';
 import { createToys, newThrow, shellAt } from '../src/space/toys';
@@ -75,6 +76,46 @@ test('the roadway faces up and its pieces join', () => {
     v = c!.map((w, i) => w - a![i]!);
   expect(u[2]! * v[0]! - u[0]! * v[2]!).toBeGreaterThan(0);
   expect(p!.nor[1]).toBeGreaterThan(0.95);
+});
+test('the road knows where the stars of its fence are, and that there are none by a plain rail', () => {
+  const rails = [
+      { start: 0, until: 100, kind: 'neon' },
+      { start: 100, until: 290, kind: 'stars' },
+      { start: 290, until: 400, kind: 'neon' },
+    ],
+    n = starCount(rails[1]!);
+  expect(n).toBe(100);
+  for (const i of [0, 41, n - 1]) {
+    const [count, there] = fenceAt(rails, 100 + ((i + 0.5) * 190) / n);
+    expect(count).toBeCloseTo(i + 0.5);
+    expect(there).toBe(1);
+  }
+  expect(fenceAt(rails, 50)[1]).toBe(0);
+  expect(fenceAt(rails, 291)[1]).toBe(0);
+  expect(fenceAt([rails[0]!], 50)).toEqual([0, 0]);
+});
+test('shooting stars are rare, short and always ahead', () => {
+  const heading = 2.4,
+    q = createMeteor(() => 0.5);
+  let shown = 0,
+    seen = 0;
+  for (let t = 0; t < 120; t += 1 / 30) {
+    const before = q.mesh.visible;
+    q.move(1 / 30, heading);
+    if (q.mesh.visible) shown += 1 / 30;
+    if (q.mesh.visible && !before) {
+      seen++;
+      for (const k of ['uFrom', 'uTo'] as const) {
+        const d = q.mesh.material.uniforms[k]!.value as { x: number; y: number; z: number };
+        expect(d.x * Math.sin(heading) - d.z * Math.cos(heading)).toBeGreaterThan(0.75);
+        expect(d.y).toBeGreaterThan(0);
+      }
+    }
+  }
+  expect(seen).toBeGreaterThan(5);
+  expect(seen).toBeLessThan(15);
+  expect(shown / 120).toBeLessThan(0.12);
+  q.closeUp();
 });
 test('nobody else is out there', () => {
   const l = emptyLife();

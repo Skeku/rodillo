@@ -11,7 +11,7 @@ import {
 } from 'three';
 import type { Route } from '../route/route';
 import { COLOR, SEEN } from './glsl';
-import { pieces, sweep, type Strip } from './ribbon';
+import { fenceAt, pieces, sweep, type Strip } from './ribbon';
 
 const SIZE = 90;
 function geometry(s: Strip): BufferGeometry {
@@ -37,6 +37,7 @@ export type Uniforms = {
   /** What gets in the way of the drone (`SEEN`). */ uOver: { value: Vector3 };
 };
 
+const DECK_VERTEX = VERTEX.replace('attribute', 'attribute vec2 aFence; varying vec2 vFence; attribute').replace('{', '{ vFence = aFence;');
 /** The glass roadway: tiles, engraved stars and a rainbow that moves inside. It is translucent, so what is under it shows through. */
 const roadMaterial = (u: Uniforms, night: boolean) =>
   new ShaderMaterial({
@@ -45,8 +46,8 @@ const roadMaterial = (u: Uniforms, night: boolean) =>
     forceSinglePass: true,
     transparent: true,
     uniforms: u,
-    vertexShader: VERTEX,
-    fragmentShader: /* glsl */ `varying vec3 vRoad, vWorld, vN, vT;
+    vertexShader: DECK_VERTEX,
+    fragmentShader: /* glsl */ `varying vec3 vRoad, vWorld, vN, vT; varying vec2 vFence;
     uniform float uTime, uRider, uDrive, uLap; uniform sampler2D uNoise; uniform samplerCube uSky; ${COLOR}${SEEN}
     /* Rounded five-pointed star. Negative inside. */
     float star(vec2 p, float r) {
@@ -82,11 +83,13 @@ const roadMaterial = (u: Uniforms, night: boolean) =>
       c = rainbow(-mix(at, b, smoothstep(0.15, 0.55, soft)) / 7.0 + (mist.g - 0.5) * 0.06) * (0.92 + 0.16 * mist.r);
       c = mix(c, vec3(0.62, 0.55, 0.70), smoothstep(0.6, 2.6, soft));
       #endif
-      c = mix(c, vec3(1.0), 0.04 + 0.08 * mist.r);
+      c = max(mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 1.16), 0.0) + 0.05 * mist.r;
       float body = mix(1.10, 0.86 + 0.50 * h2, near) + 0.30 * (mist.b - 0.5);
       /* Light under the glass, stronger toward the edges. */
       float edge = smoothstep(2.6, 5.0, abs(x));
       vec3 col = c * (body + 0.55 * edge * edge);
+      /* Looking straight down into it the color is deep; along it, it lights up. */
+      col *= mix(0.76, 1.08, smoothstep(0.42, 0.90, 1.0 - clamp(grade, 0.0, 1.0)));
       /* Engraved stars, on some tiles. */
       if (h2 > 0.70 && near > 0.0) {
         float a = (floor(h1 * 5.0) - 2.0) * 0.32, d = star(mat2(cos(a), -sin(a), sin(a), cos(a)) * f.yx, 0.31);
@@ -98,12 +101,31 @@ const roadMaterial = (u: Uniforms, night: boolean) =>
       /* The tiles light up under the wheels and take a while to go out. */
       float behind = mod(uRider - (id.x + 0.5) * TILE + uLap * 0.5, uLap) - uLap * 0.5;
       float away = (x - 1.0) / (0.9 + 0.10 * max(behind, 0.0)), lit = smoothstep(-1.2, 0.4, behind) * exp(-max(behind, 0.0) / (2.0 + 15.0 * uDrive)) * exp(-away * away) * uDrive;
-      col += (c * 0.75 + 0.35) * lit * (0.75 + 0.5 * h1);
+      col += (c * 1.05 + 0.10) * lit * (0.75 + 0.5 * h1);
       /* A pulse of light runs along the whole road. */
       float wave = fract(s / 170.0 - uTime * 0.16); col += c * (exp(-wave * 16.0) + exp(-(1.0 - wave) * 60.0)) * 0.55;
       /* Reflection of the sky, blurred, and the sun. */
       vec3 R = reflect(-V, n);
       col = mix(col, textureCube(uSky, R, 0.8).rgb * 1.7, F * 0.80);
+      /* The stars of the fence: a pool of gold under each, and their reflection. Each is a disc that faces the rider, and the ray may meet any of the three nearest. */
+      if (vFence.y > 0.01 && side > 0.0 && far < 60.0 && abs(x) > 1.6) {
+        const vec3 GOLD = vec3(1.50, 1.02, 0.10);
+        float on = vFence.y * (1.0 - smoothstep(30.0, 60.0, far)), out1 = sign(x), u0 = (fract(vFence.x) - 0.5) * 1.9, e0 = (abs(x) - 5.0) / 0.6;
+        col = mix(col, GOLD, exp(-e0 * e0 - u0 * u0 * 3.5) * 0.30 * on);
+        vec3 M = reflect(-V, N);
+        vec3 ray = vec3(dot(M, T), dot(M, B) * out1, dot(M, N));
+        vec2 face = vec2(-0.905, -0.426), wide = vec2(0.426, -0.905); // ahead and outward: what the star looks at, and its width
+        float mid = floor(vFence.x + ray.x * (5.16 - abs(x)) / max(ray.y, 0.05) / 1.9), there = 0.0;
+        for (int i = -1; i < 2; i++) {
+          float k = mid + float(i), big = 1.0 - step(0.5, abs(mod(k, 4.0) - 2.0));
+          vec2 to = vec2((k + 0.5 - vFence.x) * 1.9, 5.16 - abs(x));
+          float t = dot(to, face) / min(dot(ray.xy, face), -1e-3), h = ray.z * t;
+          vec2 z = vec2(dot(ray.xy * t - to, wide), h - mix(0.74, 0.86, big)) / mix(1.0, 1.3, big);
+          float soft = 0.02 + 0.05 * max(h, 0.0) + blur * 0.2;
+          there = max(there, (1.0 - smoothstep(-soft, soft, star(z, 0.44))) * step(0.0, t) * (1.0 - 0.75 * smoothstep(0.2, 1.4, h)));
+        }
+        there *= (0.68 + 0.26 * F) * on; col = mix(col, GOLD, there); col.b *= 1.0 - 0.75 * there;
+      }
       col += vec3(1.0, 0.88, 0.72) * pow(max(dot(R, STAR), 0.0), 220.0) * 3.5 * step(0.0, side);
       /* Sparkles that come and go with the angle, like cut ice. */
       if (far < 46.0) {
@@ -199,8 +221,14 @@ export function createRoad(route: Route, u: Uniforms) {
     o.matrixAutoUpdate = false;
     o.updateMatrix();
     group.add(o);
+    return o;
   };
-  for (const [a, b] of pieces(0, lap, SIZE)) add(sweep(route, a, b, 2, deck), glass, 'deck');
+  for (const [a, b] of pieces(0, lap, SIZE)) {
+    const s = sweep(route, a, b, 2, deck),
+      fence = new Float32Array((s.road.length / 3) * 2);
+    for (let i = 0; i < fence.length; i += 2) fence.set(fenceAt(route.world!.rails, s.road[(i / 2) * 3]!), i);
+    add(s, glass, 'deck').geometry.setAttribute('aFence', new BufferAttribute(fence, 2));
+  }
   const high = route.world!.rails.filter((r) => r.kind === 'neon');
   for (const side of [-1, 1] as const) {
     for (const [a, b] of pieces(0, lap, SIZE * 3)) {

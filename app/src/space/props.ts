@@ -25,7 +25,7 @@ import {
 } from 'three';
 import type { Route } from '../route/route';
 import { COLOR, SEEN } from './glsl';
-import { along, frameAt, type Frame } from './ribbon';
+import { along, frameAt, type Frame, starCount } from './ribbon';
 import { createNeon } from './neon';
 import type { Uniforms } from './road';
 
@@ -320,8 +320,7 @@ export function createProps(route: Route, u: Uniforms, random: () => number) {
     // Each stretch on its own: a group with stars from two of them would have its center far from both.
     const stars: Matrix4[] = [],
       faces: Matrix4[] = [];
-    const every = r.kind === 'stars' ? 1.9 : 6,
-      n = Math.round((r.until - r.start) / every);
+    const n = r.kind === 'stars' ? starCount(r) : Math.round((r.until - r.start) / 6);
     for (let i = 0; i < n; i++) {
       const f = frameAt(route, r.start + ((i + 0.5) * (r.until - r.start)) / n);
       for (const s of [-1, 1])

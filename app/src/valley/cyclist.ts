@@ -636,6 +636,7 @@ export function createCyclist(
   shared: Commons,
   ghost = false,
   clothing: Clothing = {},
+  /** Color of the light that outlines them, in space. */ rim?: { value: Color },
 ): {
   group: Group;
   move(meters: number, rpm: number, dt: number, pose?: Pose): void;
@@ -654,7 +655,14 @@ export function createCyclist(
             color: 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), vec3(0.45, 0.80, 1.0), 0.75) + 0.12;',
             final: 'gl_FragColor.rgb += vec3(0.10, 0.22, 0.30);',
           }
-        : { keyName: 'cyclist' },
+        : rim
+          ? {
+              keyName: 'cyclist-rim',
+              fragment: 'uniform vec3 uRim;',
+              uniforms: { uRim: rim },
+              final: 'gl_FragColor.rgb += uRim * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.5) * 0.5;',
+            }
+          : { keyName: 'cyclist' },
     );
   const dressed = new Set<BufferGeometry>();
   // No color but in place: that way the shadow keeps the whole body.

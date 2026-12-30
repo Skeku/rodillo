@@ -167,7 +167,7 @@ async function mount(
   if (space) resized = () => space.resize();
   leftovers.push(() => world.closeUp());
   goesOn();
-  const cyclist = createCyclist(world.shared, false, JERSEYS[readJersey()].clothing),
+  const cyclist = createCyclist(world.shared, false, JERSEYS[readJersey()].clothing, space?.rim),
     achievements = new Achievements(climbList(route).map((q) => q.until));
   scene.add(cyclist.group);
   if (space) space.reflect(cyclist.group);

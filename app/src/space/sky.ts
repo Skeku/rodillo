@@ -4,6 +4,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   CubeCamera,
+  DoubleSide,
   HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -12,6 +13,7 @@ import {
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  Vector3,
   WebGLCubeRenderTarget,
   type Texture,
   type WebGLRenderer,
@@ -116,6 +118,72 @@ export function createSpaceSky(noise: { value: Texture }, time: { value: number 
       if (parent) parent.add(m);
       else scene.remove(m);
       return t;
+    },
+  };
+}
+
+/** A shooting star now and then, always ahead of whoever looks. While there is none, nothing is drawn. */
+export function createMeteor(random: () => number = Math.random) {
+  const LASTS = 1.1,
+    from = new Vector3(),
+    to = new Vector3(),
+    done = { value: 0 },
+    g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 2, 1, 3]);
+  const mesh = new Mesh(
+    g,
+    new ShaderMaterial({
+      side: DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: { uFrom: { value: from }, uTo: { value: to }, uDone: done },
+      vertexShader: /* glsl */ `uniform vec3 uFrom, uTo; uniform float uDone; varying vec2 vS;
+      void main() {
+        /* It slows down as it burns out, and the tail catches up with the head. */
+        float head = 1.0 - (1.0 - uDone) * (1.0 - uDone), tail = max(0.0, head - 0.42 * (1.0 - uDone * 0.7));
+        vS = position.xy; vec3 d = normalize(mix(uFrom, uTo, mix(tail, head, position.x)));
+        d += normalize(cross(d, uTo - uFrom)) * position.y * 0.0055;
+        vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * d * 100.0, 1.0); gl_Position = p.xyww;
+      }`,
+      fragmentShader: /* glsl */ `varying vec2 vS; uniform float uDone;
+      void main() {
+        float w = abs(vS.y), a = vS.x * vS.x * smoothstep(1.0, 0.95, vS.x) * exp(-w * w * mix(40.0, 14.0, vS.x)) * (1.0 - w), core = smoothstep(0.93, 0.985, vS.x) * (1.0 - smoothstep(0.985, 1.0, vS.x));
+        gl_FragColor = vec4((mix(vec3(0.35, 0.45, 1.0), vec3(1.0, 0.93, 0.80), vS.x) * a * 1.1 + core * exp(-w * w * 10.0)) * smoothstep(0.0, 0.12, uDone) * smoothstep(1.0, 0.6, uDone), 1.0);
+        #include <colorspace_fragment>
+      }`,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -5;
+  mesh.name = 'meteor';
+  mesh.visible = false;
+  let wait = 3 + 4 * random();
+  return {
+    mesh,
+    /** `heading`: where the rider looks, as in `pointAt`. */
+    move(dt: number, heading: number): void {
+      if (mesh.visible) {
+        done.value += dt / LASTS;
+        if (done.value >= 1) mesh.visible = false;
+        return;
+      }
+      if ((wait -= dt) > 0) return;
+      wait = 7 + 9 * random();
+      const way = random() < 0.5 ? -1 : 1,
+        point = (side: number, up: number, v: Vector3) =>
+          v.set(Math.sin(side + heading) * Math.cos(up), Math.sin(up), -Math.cos(side + heading) * Math.cos(up));
+      const side = -way * (0.1 + 0.3 * random()),
+        up = 0.2 + 0.14 * random();
+      point(side, up, from);
+      point(side + way * (0.3 + 0.2 * random()), up - 0.08 - 0.08 * random(), to);
+      done.value = 0;
+      mesh.visible = true;
+    },
+    closeUp(): void {
+      g.dispose();
+      mesh.material.dispose();
     },
   };
 }

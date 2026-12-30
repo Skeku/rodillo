@@ -19,11 +19,11 @@ import type { Commons } from '../valley/light';
 import type { ToySound } from '../valley/ambience';
 import type { createLife } from '../valley/life';
 import type { ChunkReady } from '../world/prepare';
-import type { Route } from '../route/route';
+import { pointAt, type Route } from '../route/route';
 import { createProps, createDust } from './props';
 import { createToys } from './toys';
 import { createRoad, type Uniforms } from './road';
-import { createSpaceSky, createStars } from './sky';
+import { createMeteor, createSpaceSky, createStars } from './sky';
 import { STAR } from './glsl';
 
 /** Repeatable: the same circuit always has the same rocks in the same place. */
@@ -57,8 +57,12 @@ export class SpaceWorld {
   private points: Points[];
   private environment_: ReturnType<ReturnType<typeof createSpaceSky>['environment']>;
   private sky: Mesh;
+  private night: boolean;
   private white: DataTexture;
   private glow = new HemisphereLight(0x8f8cff, 0xffffff, 3.2);
+  /** The color of the road where the rider is: it outlines them. */ readonly rim = { value: new Color(1, 1, 1) };
+  private under = new Color();
+  private meteor = createMeteor();
   private twin: { from: Object3D; to: Object3D }[] = [];
   private mirror: Group | null = null;
   private size = new Vector2();
@@ -75,7 +79,7 @@ export class SpaceWorld {
     // The valley haze stays on the ground: with the ground this far down there is none.
     shared.uBackground.value = -1e5;
     this.shared = { ...shared, uShade: { value: this.white }, uSide: { value: new Vector2(1, 1) } };
-    const night = route.world!.look === 'night',
+    const night = (this.night = route.world!.look === 'night'),
       sky = createSpaceSky(shared.uNoise, shared.uTime, night);
     this.sky = sky.mesh;
     this.environment_ = sky.environment(renderer);
@@ -99,7 +103,7 @@ export class SpaceWorld {
         dust.geometry.setDrawRange(0, Math.round(700 * k));
       },
     };
-    this.group.add(this.sky, this.road.group, this.props.group, this.toys.group, this.glow, ...this.points.slice(0, 2));
+    this.group.add(this.sky, this.road.group, this.props.group, this.toys.group, this.glow, this.meteor.mesh, ...this.points.slice(0, 2));
     this.group.name = 'space';
     scene.add(this.group);
     sun.castShadow = false;
@@ -153,8 +157,12 @@ export class SpaceWorld {
     this.props.move(dt);
     this.toys.move(m, kmh, dt);
     // The road lights the rider from below with the color it has there.
-    const turns = Math.floor(lap / 130 + 0.5);
-    spectrum((m * turns) / lap - u.uTime.value * 0.045, this.glow.groundColor);
+    const turns = Math.floor(lap / 130 + 0.5),
+      bands = Math.floor(lap / 23.334 + 0.5) * 7;
+    spectrum(this.night ? -Math.floor((m * bands) / lap) / 7 : (m * turns) / lap - u.uTime.value * 0.045, this.under);
+    this.rim.value.lerp(this.under, 1 - Math.exp(-dt * 5));
+    this.glow.groundColor.copy(this.rim.value).lerp(this.under.set(0xffffff), 0.3);
+    this.meteor.move(dt, pointAt(this.route, m).heading);
     this.at.copy(rider.position);
     this.follow(rider);
   }
@@ -188,6 +196,7 @@ export class SpaceWorld {
     this.white.dispose();
     this.sky.geometry.dispose();
     (this.sky.material as Material).dispose();
+    this.meteor.closeUp();
     for (const p of this.points) {
       p.geometry.dispose();
       (p.material as Material).dispose();
