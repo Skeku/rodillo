@@ -25,12 +25,17 @@
 
 The format has a version (`VERSION` in `package.py` and in `app/src/route/route.ts`). They must match: change both at once.
 
+### Circuits in space
+
+`route.py space [layout.json]` (`generator/generator/space.py`) turns a hand-drawn layout into a route with no maps: control points, slopes, laps, and what goes on the road. It has no chunks; `route.json` carries `world` instead, and the app draws everything else (`app/src/space/`). A layout can ask for `look: night` (black sky, rainbow in bands) and for bodies such as a giant star or neon signs (`neon.ts`). It refuses a layout whose lap does not close or whose crossings lack headroom.
+
 ## The app
 
 | Folder | Role |
 |---|---|
 | `route/` | Imports, stores and opens routes |
 | `world/` | Loads chunks around the rider and builds their meshes in a worker |
+| `space/` | Circuits in space: glass road, sky, comet, prizes and shells. `SpaceWorld` answers what `World` answers on Earth |
 | `valley/` | Draws: scene, materials, light, cyclist, traffic, sound |
 | `trainer/` | FTMS and heart rate over Bluetooth, with a simulated trainer for development |
 | `workout/` | Targets, physics, journey, sessions, history and workouts. No screen code |

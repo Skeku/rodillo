@@ -1,14 +1,14 @@
 /** Goes through all the chunks of whatever real routes are in public/routes/. Without them it's skipped. */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
+import { earthRoutes, folder } from './realRoutes';
 import { openIndex, openChunk, takeOut } from '../src/route/container';
 import { TREE, buildChunk, splice, corner, flatten, reader, type SceneObjects, type ChunkParts } from '../src/world/build';
 import { house, Houses } from '../src/world/houses';
 import { Traffic } from '../src/world/traffic';
 import { FIELDS, mountRoute, type Meta, type Route } from '../src/route/route';
 
-const folder = new URL('../public/routes/', import.meta.url),
-  routes = existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith('.route')) : [];
+const routes = earthRoutes;
 describe.skipIf(!routes.length).each(routes.length ? routes : ['none'])('real route %s', (fileName) => {
   let r: Route;
   const t = new Map<string, { o: SceneObjects; p: ChunkParts; l: ReturnType<typeof reader>; heights: Uint16Array }>();

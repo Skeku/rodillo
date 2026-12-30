@@ -314,6 +314,7 @@ p {
 }
 .valley::before {
   top: 0;
+  height: 230px; /* all of the ellipse: cut short, its edge shows on a plain sky */
   background: radial-gradient(ellipse 460px 230px at 0 0, #0a1210a6, transparent);
 }
 .valley::after {
