@@ -27,7 +27,7 @@ import { createWind, force } from './wind';
 import { createLife } from './life';
 import { Horn, withRadar, Radar } from './radar';
 import { createRoadSigns } from './roadSigns';
-import { createSky, createNoise, LUZ, SUN } from './light';
+import { createSky, createNoise, LUZ, setTones, SPACE_LIGHT, SUN } from './light';
 import { loadTextures } from './materials';
 import { createMinimap } from './minimap';
 import { STAIRS, type Level } from '../metrics/quality';
@@ -119,22 +119,24 @@ async function mount(
     broken = true;
     console.error(gl.getProgramInfoLog(program), gl.getShaderInfoLog(v), gl.getShaderInfoLog(f));
   };
+  const light = route.world ? SPACE_LIGHT : LUZ;
+  setTones(light);
   renderer.toneMapping = CustomToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = light.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   let level = op.level ?? STAIRS[0]!,
     scale = op.sharpness ?? level.sharpness;
   const scene = new Scene(),
     cameraRig = new PerspectiveCamera(58, 1, 0.12, 9000);
-  const sun = new DirectionalLight(LUZ.sun, 5.2);
+  const sun = new DirectionalLight(light.sun, light.sunStrength);
   sun.castShadow = true;
   sun.shadow.mapSize.set(level.shadow.points, level.shadow.points);
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0004;
   sun.shadow.radius = 2;
   Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 320 });
-  if (!route.world) scene.add(new HemisphereLight(LUZ.sky, LUZ.ground, 2.3));
+  if (!route.world) scene.add(new HemisphereLight(LUZ.sky, LUZ.ground, LUZ.skyStrength));
   scene.add(sun, sun.target);
   let resized = () => {};
   const measure = () => {
