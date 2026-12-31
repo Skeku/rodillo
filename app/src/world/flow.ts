@@ -4,7 +4,7 @@ import { MARGIN, NODES, SIDE, STEP } from './build';
  *  It comes from the riverbed, which the generator carves under the sheet: the terrain grid reaches 25 m into the neighbouring
  *  chunks, so looking no further than that, both sides of a seam work out the very same numbers. */
 type Bed = { heights: Uint16Array; base: number };
-type P3 = readonly [number, number, number];
+type P3 = [number, number, number];
 
 /** The margin of the grid, in meters. A plain number: `build.ts` imports this file and has not set its own constants yet. */
 const REACH = 25,
@@ -241,17 +241,111 @@ export function sheetFlow(v: readonly number[], shore: readonly number[][], bed:
   return out;
 }
 
-/** The same for a ribbon with three points across (shore, middle, shore): it runs along its line, which only goes down.
- *  The banks bury the edges of the ribbon, so what shows is already some way in. */
-export function ribbonFlow(p: readonly P3[], half: number): number[] {
-  return p.flatMap((_, i) => {
-    const a = p[Math.max(0, i - 2)]!,
-      b = p[Math.min(p.length - 1, i + 2)]!,
+/** A narrow river of the map: its line in chunk coordinates, half its width, and how much the water rises over the line. */
+export type Ribbon = { p: P3[]; half: number; lift: number };
+/** Added to the shore distance of a ribbon so the material knows it has to break its edge and paint the mud: a river or a stream. */
+export const RIBBON = 100,
+  STREAM = 200;
+/** Meters of mud on each side: wider than what is painted, because the noise bites into it. */
+const MUD = 1.9,
+  ROW = 4.5,
+  /** The most it rises over the line of the map. */ HUMP = 0.8;
+
+const onSeam = ([x, , z]: P3) => Math.min(Math.abs(x), Math.abs(z), Math.abs(x - SIDE), Math.abs(z - SIDE)) < 0.05;
+function toLine(p: readonly P3[], x: number, z: number): number {
+  let near = Infinity;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[Math.max(0, i - 1)]!,
+      b = p[i]!,
       dx = b[0] - a[0],
       dz = b[2] - a[2],
-      h = Math.hypot(dx, dz) || 1,
-      m = Math.max(0.5, speed(Math.max(0, a[1] - b[1]) / h)),
-      f = [(dx / h) * m, (dz / h) * m];
-    return [...f, half / 3, ...f, half * 1.6 + 1, ...f, half / 3];
-  });
+      f = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+    near = Math.min(near, (a[0] + dx * f - x) ** 2 + (a[2] + dz * f - z) ** 2);
+  }
+  return Math.sqrt(near);
+}
+/** A line without its first meters. */
+function shorten(p: readonly P3[], meters: number): P3[] {
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1]!,
+      b = p[i]!,
+      l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    if (l > meters) {
+      const f = meters / l;
+      return [[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f], ...p.slice(i)];
+    }
+    meters -= l;
+  }
+  return [p[p.length - 1]!];
+}
+
+/** Narrow rivers and streams, laid over the ground instead of floating on it: flat where there is water, and climbing the bank with
+ *  its margin of mud. The shore is measured from the lines themselves, so bends do not fold and two that meet are one water.
+ *  Where one ends in the middle of nowhere (a culvert, a road) it closes in a round. */
+export function ribbons(
+  list: readonly Ribbon[],
+  ground: (x: number, z: number) => number,
+  /** Of the sheets, where a ribbon is born or dies with no end of its own. */ shore: readonly number[][] = [],
+): { pos: number[]; flow: number[]; idx: number[] } {
+  const pos: number[] = [],
+    flow: number[] = [],
+    idx: number[] = [],
+    all = list.filter(({ p }) => p.length > 1),
+    water = all.map((r) => {
+      const isFree = (q: P3) =>
+          !onSeam(q) && toShore(shore, q[0], q[2]) > 12 && !all.some((o) => o !== r && toLine(o.p, q[0], q[2]) < o.half + 2),
+        length = r.p.reduce((l, q, i) => (i ? l + Math.hypot(q[0] - r.p[i - 1]![0], q[2] - r.p[i - 1]![2]) : 0), 0),
+        cut = Math.min(r.half + MUD, length * 0.45);
+      let p = [...r.p];
+      if (isFree(p[0]!)) p = shorten(p, cut);
+      if (isFree(r.p[r.p.length - 1]!)) p = shorten(p.reverse(), cut).reverse();
+      const xs = p.map((q) => q[0]),
+        zs = p.map((q) => q[2]);
+      return { p, half: r.half, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] as const };
+    });
+  for (const { p, half, lift } of all) {
+    const small = half < 3,
+      across = (small ? [0, 0.9, half + MUD * 0.55] : [0, 2.6, 4.6, 6, half + MUD]).flatMap((a) => (a ? [-a, a] : [0])).sort((a, b) => a - b),
+      rows: P3[] = [];
+    p.forEach((b, i) => {
+      const a = p[i - 1];
+      if (!a) return rows.push(b);
+      const n = Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / ROW);
+      for (let k = 1; k <= n; k++) rows.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, a[2] + ((b[2] - a[2]) * k) / n]);
+      return 0;
+    });
+    rows.forEach((q, i) => {
+      const a = rows[Math.max(0, i - 2)]!,
+        b = rows[Math.min(rows.length - 1, i + 2)]!,
+        dx = b[0] - a[0],
+        dz = b[2] - a[2],
+        h = Math.hypot(dx, dz) || 1,
+        m = Math.max(0.5, speed(Math.max(0, a[1] - b[1]) / h)),
+        at = (lat: number) => [q[0] - (dz / h) * lat, q[2] + (dx / h) * lat] as const,
+        // The line of the map and the ground measured by laser do not quite agree: the water looks for the low ground across the channel,
+        // and rises over a hump rather than breaking off.
+        low = Math.min(...across.filter((lat) => Math.abs(lat) < half * 0.8).map((lat) => ground(...at(lat)))),
+        level = Math.max(q[1] + lift, Math.min(low + 0.1, q[1] + HUMP)),
+        /** Negative where the ground still covers it: that stretch is dry, and has no mud either. */ wet = (0.12 - (low - level)) * 7,
+        base = pos.length / 3;
+      for (const lat of across) {
+        const [x, z] = at(lat),
+          g = ground(x, z);
+        let edge = -9;
+        for (const o of water)
+          if (x > o.box[0] - 9 && x < o.box[1] + 9 && z > o.box[2] - 9 && z < o.box[3] + 9) edge = Math.max(edge, o.half - toLine(o.p, x, z));
+        // Where the ground rises above the water there is no water, however wide the ribbon is.
+        edge = Math.max(-9, Math.min(edge, (0.12 - (g - level)) * 7) + Math.min(0, wet) * 3);
+        pos.push(x, Math.max(level, g + 0.07), z);
+        flow.push((dx / h) * m, (dz / h) * m, edge + (small ? STREAM : RIBBON));
+      }
+      if (i)
+        for (let k = 0; k < across.length - 1; k++) {
+          const c = base - across.length + k;
+          if ([c, c + 1, base + k, base + k + 1].every((n) => flow[n * 3 + 2]! < (small ? STREAM - 2 : RIBBON - 4))) continue; // never seen
+          idx.push(c, c + 1, base + k, c + 1, base + k + 1, base + k);
+        }
+    });
+  }
+  return { pos, flow, idx };
 }

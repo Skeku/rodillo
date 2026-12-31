@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { MARGIN, NODES, SIDE, STEP } from '../src/world/build';
-import { along, refine, ribbonFlow, sheetFlow, shoreline } from '../src/world/flow';
+import { along, refine, RIBBON, ribbons, sheetFlow, shoreline } from '../src/world/flow';
 
 /** A straight river 40 m wide that crosses two chunks from west to east and drops 1 %, except for a flat pool from `pool` on. */
 const pool = 700,
@@ -80,12 +80,42 @@ test('the shore distance grows from the waterline to the middle', () => {
   }
 });
 
-test('opposite banks agree on their direction, and a ribbon runs along its line', () => {
+test('opposite banks agree on their direction', () => {
   const [x, z] = along([[0, 0, 100, 100], [140, 100, 40, 0]], 60, 45);
   expect(Math.abs(x - z)).toBeLessThan(0.01);
-  const f = ribbonFlow([[0, 10, 0], [0, 9.5, 10], [0, 9, 20]], 6);
-  expect(f).toHaveLength(3 * 3 * 3);
-  expect(f[0]).toBeCloseTo(0);
-  expect(f[1]).toBeGreaterThan(1);
-  expect(f[5]).toBeGreaterThan(f[2]!);
+});
+
+/** Ground with a channel 10 m wide along x, 1 m deep, that drops 1 %. */
+const channel = (x: number, z: number) => 100 - 0.01 * x + Math.min(1, Math.max(0, (Math.abs(z - 250) - 5) / 3)),
+  line = (from: number, to: number): [number, number, number][] => [from, (from + to) / 2, to].map((x) => [x, 100 - 0.01 * x, 250]);
+
+test('a narrow river lies on the ground, runs down its line and is dry past its banks', () => {
+  const { pos, flow, idx } = ribbons([{ p: line(0, 500), half: 6, lift: 0.15 }], channel);
+  expect(flow).toHaveLength(pos.length);
+  expect(Math.max(...idx)).toBeLessThan(pos.length / 3);
+  for (let k = 0; k < pos.length; k += 3) {
+    const [x, y, z] = [pos[k]!, pos[k + 1]!, pos[k + 2]!],
+      off = Math.abs(z - 250);
+    expect(y).toBeGreaterThan(channel(x, z));
+    expect(flow[k]!).toBeGreaterThan(1);
+    if (off < 4.5) expect(flow[k + 2]! - RIBBON).toBeGreaterThan(0.4);
+    if (off > 7) expect(flow[k + 2]! - RIBBON).toBeLessThan(-1);
+  }
+});
+
+test('a loose end closes in mud, and a seam or another river does not', () => {
+  const end = (list: Parameters<typeof ribbons>[0], x: number) => {
+    const { pos, flow } = ribbons(list, channel);
+    return Math.max(...flow.filter((_, k) => k % 3 === 2 && Math.abs(pos[k - 2]! - x) < 0.1)) - RIBBON;
+  };
+  const river = (from: number, to: number) => ({ p: line(from, to), half: 6, lift: 0.15 });
+  expect(end([river(100, 500)], 100)).toBeLessThan(-1);
+  expect(end([river(100, 500)], 500)).toBeGreaterThan(1);
+  expect(end([river(100, 300), river(300, 500)], 300)).toBeGreaterThan(1);
+});
+
+test('where the ground covers the line there is neither water nor mud', () => {
+  const { flow, idx } = ribbons([{ p: line(0, 500), half: 6, lift: 0.15 }], (x) => 101.6 - 0.01 * x);
+  expect(Math.max(...flow.filter((_, k) => k % 3 === 2)) - RIBBON).toBeLessThan(-3);
+  expect(idx).toHaveLength(0);
 });

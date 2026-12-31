@@ -150,8 +150,8 @@ test('an empty chunk or one with odd data does not break', async () => {
         id: 1,
         kind: 'river',
         points: [
-          [0, 95, 0],
-          [100, 95, 0],
+          [0, 99.9, 0],
+          [100, 99.9, 0],
         ],
       },
     ],
