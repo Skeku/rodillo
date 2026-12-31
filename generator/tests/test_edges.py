@@ -1,9 +1,11 @@
 """Walls and railings measured with laser: a fake street with each thing at its side."""
 
 import numpy as np
+import pytest
 from scipy.spatial import cKDTree
 
 from generator import edges as B
+from generator.sources import change_crs
 
 LENGTH, MID = 120, 3.0
 
@@ -73,10 +75,31 @@ def test_overhanging_tree_does_not_break_the_guardrail():
 
 
 def test_sheets_are_named_by_their_top_edge(tmp_path):
-    assert B._name("PNOA_2024_XXX_273-4689_H30_NPC01.LAZ") == (273, 4689)
-    assert B.leaves(np.array([[273500.0, 4688500.0]])) == {(273, 4689)}
-    assert B.leaves(np.array([[273995.0, 4688500.0]])) == {(273, 4689), (274, 4689)}
-    assert B.read(np.array([[273500.0, 4688500.0]]), tmp_path / "no") == (None, [(273, 4689)])
+    assert B._name("PNOA_2024_XXX_273-4689_H30_NPC01.LAZ") == (273, 4689, 30)
+    assert B._name("PNOA-2021-CAT-259-4513-H31-NPC02.LAZ") == (259, 4513, 31)
+    assert B.leaves(np.array([[273500.0, 4688500.0]])) == {(273, 4689, 30)}
+    assert B.leaves(np.array([[273995.0, 4688500.0]])) == {(273, 4689, 30), (274, 4689, 30)}
+    assert B.read(np.array([[273500.0, 4688500.0]]), tmp_path / "no") == (None, [(273, 4689, 30)])
+    mallorca = change_crs(np.array([[475500.0, 4401500.0]]), 25831, 25830)
+    assert B.read(mallorca, tmp_path / "no") == (None, [(475, 4402, 31)])
+
+
+@pytest.mark.parametrize("name,crs,corner", [("273-4689-H30", 25830, (273000, 4688000)), ("475-4402-H31", 25831, (475000, 4401000))])
+def test_sheet_points_come_out_on_the_route_whatever_its_zone(tmp_path, name, crs, corner):
+    import laspy
+
+    line = np.array(corner) + np.c_[np.arange(400.0, 601, 3), np.full(67, 500.0)]
+    header = laspy.LasHeader(point_format=8, version="1.4")
+    header.offsets, header.scales = [*corner, 0], [0.001] * 3
+    l = laspy.LasData(header)
+    p = np.r_[line + [0, 5], line + [0, 300]]  # beside the road and far from it
+    l.x, l.y, l.z = p[:, 0], p[:, 1], np.full(len(p), 50.0)
+    l.red, l.nir = np.full(len(p), 100), np.full(len(p), 300)
+    l.write(tmp_path / f"PNOA-2024-XXX-{name}-NPC01.laz")
+    laser, missing = B.read(change_crs(line, crs, 25830), tmp_path)
+    assert missing == [] and len(laser["p"]) == len(line)
+    assert np.allclose(laser["p"][:, :2], change_crs(line + [0, 5], crs, 25830), atol=0.01) and (laser["p"][:, 2] == 50).all()
+    assert np.allclose(laser["green"], 0.5)
 
 
 def test_ready_to_draw_skips_houses_and_stays_off_the_lane():

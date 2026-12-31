@@ -41,12 +41,18 @@ def _entries(xml: bytes, bounds):
             yield u[1].replace("http://", "https://", 1)
 
 
-def _rings(f):
-    """Outer outlines only: an inner courtyard cannot be seen from the road."""
+def _crs(gml):
+    """Each municipality comes in its own UTM zone: 31 in Mallorca, for example."""
+    m = re.search(r'srsName="[^"]*EPSG[^"]*?(\d+)"', gml)
+    return int(m[1]) if m else 25830
+
+
+def _rings(f, crs=25830):
+    """Outer outlines only: an inner courtyard cannot be seen from the road. In EPSG:25830."""
     for r in re.findall(r"<gml:exterior>.*?<gml:posList[^>]*>([^<]+)<", f, re.S):
         p = np.array(r.split(), float).reshape(-1, 2)
         if len(p) > 3:
-            yield p[:-1] if np.allclose(p[0], p[-1]) else p
+            yield sources.change_crs(p[:-1] if np.allclose(p[0], p[-1]) else p, crs, 25830)
 
 
 def read(data: bytes, bounds) -> list[dict]:
@@ -63,14 +69,15 @@ def read(data: bytes, bounds) -> list[dict]:
         for f in text(".building.gml").split("<gml:featureMember>")[1:]:
             ref, usage, a = (re.search(p, f) for p in (r"<base:localId>([^<]+)<", r"currentUse>([^<]+)</", r"beginning>(\d{4})"))
             cards[ref[1]] = (LAND_USES.get(usage[1].strip() if usage else "", "dwelling"), int(a[1]) if a else 0)
-        out = []
-        for f in text(".buildingpart.gml").split("<gml:featureMember>")[1:]:
+        out, pieces = [], text(".buildingpart.gml")
+        crs = _crs(pieces)
+        for f in pieces.split("<gml:featureMember>")[1:]:
             ref, n = re.search(r"<base:localId>([^<]+)<", f), re.search(r"numberOfFloorsAboveGround>(\d+)<", f)
             if not n or n[1] == "0":
                 continue  # courtyard, basement or swimming pool
             house = ref[1].split("_part")[0]
             usage, year = cards.get(house, ("dwelling", 0))
-            for i, p in enumerate(_rings(f)):
+            for i, p in enumerate(_rings(f, crs)):
                 c = p.mean(0)
                 if bounds.x0 <= c[0] < bounds.x1 and bounds.y0 <= c[1] < bounds.y1:
                     # `ref` is only used on the Mac, to request the facade photo. A stable name travels in the route.
@@ -97,13 +104,13 @@ def _request(u, ext):
 
 def read_doorways(gml: str, bounds) -> list[dict]:
     """Street doors with their number: only those Catastro places at the entrance, not those it puts in the middle of the parcel."""
-    out = []
+    out, crs = [], _crs(gml)
     for f in gml.split("<gml:featureMember>")[1:]:
         if "<AD:specification>Entrance<" not in f:
             continue
         q, n = re.search(r"<gml:pos>([^<]+)<", f), re.search(r"<AD:designator>\s*<AD:LocatorDesignator>\s*<AD:designator>\s*(\d+)", f)
         if q and n and int(n[1]):
-            x, y = map(float, q[1].split())
+            x, y = map(float, sources.change_crs([q[1].split()], crs, 25830)[0])
             if bounds.x0 <= x < bounds.x1 and bounds.y0 <= y < bounds.y1:
                 out.append({"p": (x, y), "n": str(int(n[1]))})
     return out
