@@ -1,5 +1,6 @@
 import { FIGURES } from '../src/space/neon';
 import { readFileSync } from 'node:fs';
+import { Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import { openIndex, takeOut } from '../src/route/container';
 import { Simulated } from '../src/trainer/simulated';
@@ -130,24 +131,47 @@ test('every neon sign fits in its square', () => {
       for (const q of points.flat()) expect(Math.abs(q), name).toBeLessThanOrEqual(1);
     }
 });
-test('a shell goes by without ever touching the line of the rider or leaving the road', () => {
-  for (const from of ['behind', 'ahead'] as const)
-    for (const a of [0, 0.999])
-      for (const b of [0, 0.999]) {
-        const dice = [a, b],
-          thrown = newThrow(from, () => dice.shift()!);
-        let passed = false,
-          before = shellAt(thrown, 0, 5, 1).d;
-        for (let t = 0; t < 30; t += 0.03) {
-          const q = shellAt(thrown, t, 5, 1);
-          expect(1 - q.x).toBeGreaterThan(1.3); // of which 0.39 is shell
-          expect(q.x).toBeGreaterThan(-5 + 0.39);
-          if (Math.sign(before) !== Math.sign(q.d)) passed = true;
-          before = q.d;
-          if (q.gone) break;
+test('a shell goes by on either side without ever touching the line of the rider or leaving the road', () => {
+  for (const side of [-1, 1] as const)
+    for (const from of ['behind', 'ahead'] as const)
+      for (const a of [0, 0.999])
+        for (const b of [0, 0.999]) {
+          const dice = [a, b],
+            thrown = newThrow(from, side, () => dice.shift()!);
+          let passed = false,
+            bounced = false,
+            before = shellAt(thrown, 0, 5, 1).d;
+          for (let t = 0; t < 30; t += 0.03) {
+            const q = shellAt(thrown, t, 5, 1);
+            expect(side * (q.x - 1)).toBeGreaterThan(1.3); // of which 0.39 is shell
+            expect(Math.abs(q.x)).toBeLessThan(5 - 0.39);
+            if (Math.sign(before) !== Math.sign(q.d)) passed = true;
+            bounced ||= q.bounced;
+            before = q.d;
+            if (q.gone) break;
+          }
+          expect(passed && bounced).toBe(true);
         }
-        expect(passed).toBe(true);
-      }
+});
+test('shells are thrown to both sides', () => {
+  const r = circle(),
+    seen = new Set<number>();
+  for (const dice of [0.2, 0.8]) {
+    const toys = createToys(r, { uTime: { value: 0 } } as unknown as Uniforms, () => dice),
+      shell = toys.group.children[0]!;
+    toys.toss('behind');
+    toys.move(0, 29, 1 / 30);
+    const f = frameAt(r, -14);
+    seen.add(
+      Math.sign(
+        shell.position
+          .clone()
+          .sub(new Vector3(...f.p))
+          .dot(new Vector3(...f.right)) - 1,
+      ),
+    );
+  }
+  expect([...seen].sort()).toEqual([-1, 1]);
 });
 test('a prize is told once when it is ridden through, and so is each thing a shell does', () => {
   const r = circle(),

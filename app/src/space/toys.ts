@@ -26,28 +26,31 @@ const RADIUS = 0.34,
 export type Throw = {
   /** From behind it overtakes; from ahead it comes at you. */ from: 'behind' | 'ahead';
   /** Of its own, on top of the rider's, in m/s. */ speed: number;
-  /** Meters per second across the road. */ drift: number;
+  /** Meters per second across the road, on the side with more room. */ drift: number;
+  /** Which side of the rider it stays on: -1 left, 1 right. */ side: -1 | 1;
 };
 /** Where a shell is `t` seconds after being thrown: meters from the rider along the road, and across it.
- *  It leaves from the middle toward the far rail, bounces once and is gone before it is back: it never crosses the rider's line. */
+ *  It leaves from beside the rider toward the rail on its side, bounces once and is gone before it is back: it never crosses the rider's line.
+ *  Where the rail is closer it goes across more slowly, so it bounces and breaks at the same moment on both sides. */
 export function shellAt(q: Throw, t: number, half: number, rider: number): { d: number; x: number; bounced: boolean; gone: boolean } {
-  const start = rider - AIR - RADIUS * 2,
-    wall = -(half - RADIUS - 0.1),
-    way = start - wall,
-    done = q.drift * t,
+  const gap = AIR + RADIUS * 2,
+    room = half - RADIUS - 0.1,
+    start = rider + q.side * gap,
+    way = Math.max(0.01, room - q.side * rider - gap),
+    done = ((q.drift * way) / (room + Math.abs(rider) - gap)) * t,
     back = Math.max(0, done - way);
   return {
     d: q.from === 'behind' ? -14 + q.speed * t : REACH - q.speed * t,
-    x: done < way ? start - done : wall + Math.min(back, way),
+    x: start + q.side * (done < way ? done : way - Math.min(back, way)),
     bounced: done >= way,
     gone: back >= way,
   };
 }
 
-export const newThrow = (from: Throw['from'], random: () => number): Throw =>
+export const newThrow = (from: Throw['from'], side: Throw['side'], random: () => number): Throw =>
   from === 'behind'
-    ? { from, speed: 8 + 4 * random(), drift: 0.95 + 0.4 * random() }
-    : { from, speed: 13 + 5 * random(), drift: 0.5 + 0.15 * random() };
+    ? { from, side, speed: 8 + 4 * random(), drift: 0.95 + 0.4 * random() }
+    : { from, side, speed: 13 + 5 * random(), drift: 0.5 + 0.15 * random() };
 
 const shellMaterial = (u: Uniforms) =>
   new ShaderMaterial({
@@ -255,8 +258,8 @@ export function createToys(
     group,
     sparks: sparks.points,
     /** Throws one now. */
-    toss(from: Throw['from'] = random() < 0.6 ? 'behind' : 'ahead') {
-      flying = newThrow(from, random);
+    toss(from: Throw['from'] = random() < 0.6 ? 'behind' : 'ahead', side: Throw['side'] = random() < 0.5 ? -1 : 1) {
+      flying = newThrow(from, side, random);
       t = 0;
       hit = false;
       passed = 0;
