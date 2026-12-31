@@ -1,12 +1,15 @@
 /** Goes through all the chunks of whatever real routes are in public/routes/. Without them it's skipped. */
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { earthRoutes, folder } from './realRoutes';
 import { openIndex, openChunk, takeOut } from '../src/route/container';
 import { TREE, buildChunk, splice, corner, flatten, reader, type SceneObjects, type ChunkParts } from '../src/world/build';
 import { house, Houses } from '../src/world/houses';
 import { Traffic } from '../src/world/traffic';
 import { FIELDS, mountRoute, type Meta, type Route } from '../src/route/route';
+
+// The longest routes take over half a minute on a busy Mac: what is checked here is the scenery, not the speed.
+vi.setConfig({ testTimeout: 120_000 });
 
 const routes = earthRoutes;
 describe.skipIf(!routes.length).each(routes.length ? routes : ['none'])('real route %s', (fileName) => {
@@ -238,7 +241,7 @@ describe.skipIf(!routes.length).each(routes.length ? routes : ['none'])('real ro
             )
               badOnes.add(`${c.t} en ${k} ${c.p[0].toFixed(0)},${c.p[2].toFixed(0)}`);
     expect([...badOnes].slice(0, 10), `${badOnes.size}`).toEqual([]);
-  }, 30_000);
+  });
   test('no house in the middle of the roadway', () => {
     const badOnes = new Set<string>();
     const inside = (pl: [number, number][], x: number, z: number) => {
@@ -260,7 +263,7 @@ describe.skipIf(!routes.length).each(routes.length ? routes : ['none'])('real ro
         )
           badOnes.add(`${e.id} en el m ${((i / FIELDS) * r.step).toFixed(0)}`);
     expect([...badOnes]).toEqual([]);
-  }, 30_000);
+  });
   test('no house rises higher than its floor count says', () => {
     const badOnes: string[] = [];
     for (const [k, { o, l }] of t) {
