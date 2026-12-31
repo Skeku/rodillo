@@ -42,11 +42,10 @@ def leaves(q, zone=30, margin=12):
 
 
 def _zone(q, exists):
-    """The one whose sheets are in the folder and, if there are none, the one the journey is in: 31 east of Greenwich."""
-    count = {z: len(leaves(p, z) & exists) for z, p in q.items()}
-    if any(count.values()):
-        return max(count, key=count.get)
-    return 31 if change_crs(q[30].mean(0)[None], 25830, 4326)[0, 0] >= 0 else 30
+    """The one whose sheets cover more of the journey. If they are even, the one the journey is in: 31 east of Greenwich."""
+    own = 31 if change_crs(q[30].mean(0)[None], 25830, 4326)[0, 0] >= 0 else 30
+    covered = {z: sum((int(x // 1000), int(y // 1000) + 1, z) in exists for x, y in p) for z, p in q.items()}
+    return max(covered, key=lambda z: (covered[z], z == own))
 
 
 def read(q, folder: Path = FOLDER, progress=lambda i, n: None):

@@ -84,21 +84,37 @@ def test_sheets_are_named_by_their_top_edge(tmp_path):
     assert B.read(mallorca, tmp_path / "no") == (None, [(475, 4402, 31)])
 
 
-@pytest.mark.parametrize("name,crs,corner", [("273-4689-H30", 25830, (273000, 4688000)), ("475-4402-H31", 25831, (475000, 4401000))])
-def test_sheet_points_come_out_on_the_route_whatever_its_zone(tmp_path, name, crs, corner):
+def write_sheet(folder, name, p):
     import laspy
 
-    line = np.array(corner) + np.c_[np.arange(400.0, 601, 3), np.full(67, 500.0)]
     header = laspy.LasHeader(point_format=8, version="1.4")
-    header.offsets, header.scales = [*corner, 0], [0.001] * 3
+    header.offsets, header.scales = [*p[0].round(), 0], [0.001] * 3
     l = laspy.LasData(header)
-    p = np.r_[line + [0, 5], line + [0, 300]]  # beside the road and far from it
     l.x, l.y, l.z = p[:, 0], p[:, 1], np.full(len(p), 50.0)
     l.red, l.nir = np.full(len(p), 100), np.full(len(p), 300)
-    l.write(tmp_path / f"PNOA-2024-XXX-{name}-NPC01.laz")
+    l.write(folder / f"PNOA-2024-XXX-{name}-NPC01.laz")
+
+
+def test_sheets_of_the_other_zone_do_not_take_away_a_covered_journey(tmp_path):
+    turn = np.linspace(0, 2 * np.pi, 300, endpoint=False)
+    q = change_crs([[237000.0, 4455000.0]], 25831, 25830) + 200 * np.c_[np.cos(turn), np.sin(turn)]  # just west of Greenwich
+    assert len(B.leaves(q)) == 1
+    write_sheet(tmp_path, "{}-{}-H30".format(*B.leaves(q).pop()), q)
+    in_31 = change_crs(q, 25830, 25831)
+    names = np.floor(in_31 / 1000).astype(int) + [0, 1]
+    for east, north in np.unique(names, axis=0)[:3]:  # three of the four: more sheets, but less of the journey
+        write_sheet(tmp_path, f"{east}-{north}-H31", in_31[(names == [east, north]).all(1)])
+    laser, missing = B.read(q, tmp_path)
+    assert missing == [] and len(laser["p"]) == len(q)
+
+
+@pytest.mark.parametrize("name,crs,corner", [("273-4689-H30", 25830, (273000, 4688000)), ("475-4402-H31", 25831, (475000, 4401000))])
+def test_sheet_points_come_out_on_the_route_whatever_its_zone(tmp_path, name, crs, corner):
+    line = np.array(corner) + np.c_[np.arange(400.0, 601, 3), np.full(67, 500.0)]
+    write_sheet(tmp_path, name, np.r_[line + [0, 5], line + [0, 300]])  # beside the road and far from it
     laser, missing = B.read(change_crs(line, crs, 25830), tmp_path)
     assert missing == [] and len(laser["p"]) == len(line)
-    assert np.allclose(laser["p"][:, :2], change_crs(line + [0, 5], crs, 25830), atol=0.01) and (laser["p"][:, 2] == 50).all()
+    assert np.allclose(laser["p"][:, :2], change_crs(line + [0, 5], crs, 25830), rtol=0, atol=0.01) and (laser["p"][:, 2] == 50).all()
     assert np.allclose(laser["green"], 0.5)
 
 

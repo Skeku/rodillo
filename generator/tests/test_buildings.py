@@ -58,8 +58,11 @@ def test_municipality_in_zone_31_lands_in_the_area():
     m = io.BytesIO()
     with zipfile.ZipFile(m, "w") as z:
         z.writestr("A.building.gml", gml("Building", "ABC", p, ""))
+        # The zone is that of each geometry, whatever the file says of its own rectangle.
         z.writestr(
-            "A.buildingpart.gml", part.replace("<gml:exterior>", '<gml:Surface srsName="urn:ogc:def:crs:EPSG::25831"><gml:exterior>')
+            "A.buildingpart.gml",
+            '<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258"/>'
+            + part.replace("<gml:exterior>", '<gml:Surface srsName="urn:ogc:def:crs:EPSG::25831"><gml:exterior>'),
         )
     expected = sources.to_utm([(2.712109, 39.763120)])[0]  # the same corner, in degrees
     r = cadastre.read(m.getvalue(), Box(*(expected - 500), *(expected + 500)))
