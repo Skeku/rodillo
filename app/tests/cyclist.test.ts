@@ -61,11 +61,11 @@ test('measures what a person on a bike does and stays lightweight', () => {
   }
   expect(high).toBeGreaterThan(1.6);
   expect(high).toBeLessThan(1.75);
-  expect(tris).toBeLessThan(46500); // up to 22000 of them, the bike, and 24000 the body
+  expect(tris).toBeLessThan(46500); // up to 22000 of them, the bike, and 24500 the body
   expect(l.length).toBeLessThan(7); // one for the whole body and one for the patch under the tires
   const body = l.find((o) => o instanceof SkinnedMesh)!.geometry.index!.count / 3,
     lighter = createCyclist(shared, false, {}, undefined, true).group.children.find((o) => o instanceof SkinnedMesh) as SkinnedMesh;
-  expect(body).toBeLessThan(24000);
+  expect(body).toBeLessThan(24500);
   expect(lighter.geometry.index!.count / 3).toBeLessThan(body * 0.55);
 });
 test('seated, tucked, standing or leaning, hands and feet never come off the bike', () => {

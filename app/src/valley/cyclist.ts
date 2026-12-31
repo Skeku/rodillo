@@ -72,20 +72,20 @@ function contact(): Mesh {
           z = (0.5 - (j + 0.5) / h) * PATCH.length,
           tire = Math.max(...[REAR_WHEEL, FRONT_WHEEL].map((q) => Math.exp(-((x / 0.028) ** 2) - ((z - q + PATCH.z) / 0.085) ** 2))),
           fades = Math.max(0, 1 - (Math.abs(x) / (PATCH.width / 2)) ** 2) * Math.max(0, 1 - (Math.abs(z) / (PATCH.length / 2)) ** 4),
-          body = 0.24 * Math.exp(-((x / 0.09) ** 2)) * fades;
-        px[(j * w + i) * 4 + 3] = Math.round(255 * Math.min(1, 0.72 * tire + body));
+          body = 0.3 * Math.exp(-((x / 0.09) ** 2)) * fades;
+        px[(j * w + i) * 4 + 3] = Math.round(255 * Math.min(1, 0.85 * tire + body));
       }
     const map = new DataTexture(px, w, h);
     map.magFilter = map.minFilter = LinearFilter;
     map.needsUpdate = true;
     patch = new Mesh(
       new PlaneGeometry(PATCH.width, PATCH.length).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+      new MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }),
     );
     patch.name = 'contact';
   }
   const o = patch.clone();
-  o.position.set(0, -0.012, PATCH.z);
+  o.position.set(0, -0.002, PATCH.z); // the asphalt is a little above the line of the route
   return o;
 }
 export type Pose = {

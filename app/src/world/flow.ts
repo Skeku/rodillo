@@ -80,13 +80,13 @@ function toShore(shore: readonly number[][], x: number, z: number): number {
 }
 
 /** The sheet comes with points on its shore only: its long triangles are cut in half until the middle of the river has points too,
- *  and only where the distance to the shore needs them. Always the longest side left, and both triangles that share it: no crack
- *  opens. A side on a seam is 4 m at most and is never cut, so the neighbour does not have to know. */
+ *  and only where the distance to the shore needs them. Both triangles that share a side are cut, so no crack opens, and only when it
+ *  is the longest of both: cutting another one of a flat triangle gives back one just like it, forever. A side on a seam is 4 m at most and is never cut, so the neighbour does not have to know. */
 export function refine(v: readonly number[], i: readonly number[], shore: readonly number[][]): { v: number[]; i: number[] } {
   const p = [...v],
     t = [...i],
     beside = new Map<string, number[]>(),
-    /** Sides by length, in half meters: cutting only leaves shorter ones, so a single pass from the top is enough. */ byLength: [number, number][][] = [],
+    /** Sides to cut by length, in half meters. */ byLength: [number, number][][] = [],
     name = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`),
     far = new Map<number, number>(),
     away = (k: number) => {
@@ -94,6 +94,7 @@ export function refine(v: readonly number[], i: readonly number[], shore: readon
       if (d === undefined) far.set(k, (d = toShore(shore, p[k * 3]!, p[k * 3 + 2]!)));
       return d;
     },
+    /** The length being gone through, from the top down. */ at = { q: Infinity },
     size = (a: number, b: number) => Math.hypot(p[a * 3]! - p[b * 3]!, p[a * 3 + 2]! - p[b * 3 + 2]!),
     note = (a: number, b: number, k: number) => {
       const c = name(a, b),
@@ -104,12 +105,23 @@ export function refine(v: readonly number[], i: readonly number[], shore: readon
         const m = size(a, b);
         if (m <= 2 * ERROR) return;
         const middle = toShore(shore, (p[a * 3]! + p[b * 3]!) / 2, (p[a * 3 + 2]! + p[b * 3 + 2]!) / 2);
-        if (Math.abs(middle - (away(a) + away(b)) / 2) > ERROR) (byLength[Math.floor(m * 2)] ??= []).push([a, b]);
+        if (Math.abs(middle - (away(a) + away(b)) / 2) > ERROR) (byLength[Math.min(at.q, Math.floor(m * 2))] ??= []).push([a, b]);
       }
     };
   for (let k = 0; k < t.length; k += 3) for (let j = 0; j < 3; j++) note(t[k + j]!, t[k + ((j + 1) % 3)]!, k);
-  for (let q = byLength.length - 1; q >= 0; q--)
-    for (const [a, b] of byLength[q] ?? []) {
+  const sides = (k: number) => [0, 1, 2].map((n) => [t[k + n]!, t[k + ((n + 1) % 3)]!] as const),
+    cut = (a: number, b: number): void => {
+      const l = size(a, b);
+      for (let again = true; again; ) {
+        again = false;
+        for (const k of beside.get(name(a, b)) ?? []) {
+          const long = sides(k).reduce((x, y) => (size(...y) > size(...x) ? y : x));
+          if (size(...long) <= l + 1e-6) continue;
+          cut(...long);
+          again = true;
+          break;
+        }
+      }
       const m = p.length / 3;
       for (let c = 0; c < 3; c++) p.push((p[a * 3 + c]! + p[b * 3 + c]!) / 2);
       for (const k of beside.get(name(a, b))!) {
@@ -128,7 +140,9 @@ export function refine(v: readonly number[], i: readonly number[], shore: readon
         note(m, to, fresh);
       }
       beside.delete(name(a, b));
-    }
+    };
+  for (at.q = byLength.length - 1; at.q >= 0; at.q--)
+    for (const [a, b] of byLength[at.q] ?? []) if (beside.has(name(a, b))) cut(a, b);
   return { v: p, i: t };
 }
 

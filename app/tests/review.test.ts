@@ -1,6 +1,6 @@
 /** Goes through all the chunks of whatever real routes are in public/routes/. Without them it's skipped. */
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { earthRoutes, folder } from './realRoutes';
 import { openIndex, openChunk, takeOut } from '../src/route/container';
 import { TREE, buildChunk, splice, corner, flatten, reader, type SceneObjects, type ChunkParts } from '../src/world/build';
@@ -38,6 +38,7 @@ describe.skipIf(!routes.length).each(routes.length ? routes : ['none'])('real ro
       t.set(k, { o, p: buildChunk(d), l: reader(d), heights });
     }
   }, 60_000);
+  afterAll(() => t.clear()); // a dozen routes at once do not fit in memory
 
   test('nobody on the road is removed in plain sight', () => {
     for (const kmh of [22, 30]) {

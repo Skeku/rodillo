@@ -119,3 +119,27 @@ test('where the ground covers the line there is neither water nor mud', () => {
   expect(Math.max(...flow.filter((_, k) => k % 3 === 2)) - RIBBON).toBeLessThan(-3);
   expect(idx).toHaveLength(0);
 });
+
+test('a sheet with needle-flat triangles is cut a finite number of times and stays whole', () => {
+  // Three points in line, as the coast has them: halving the wrong side of such a triangle gives it back for ever.
+  let seed = 7;
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 300; n++) {
+    const long = 20 + 30 * rng(),
+      v = [0, 0, 0, long, 0, 0, long * (0.3 + 0.4 * rng()), 0, 0, long * rng(), 0, 15 + 10 * rng(), long * rng(), 0, -15 - 10 * rng()],
+      i = [0, 1, 2, 0, 2, 3, 2, 1, 3, 1, 0, 4],
+      x = long * rng(),
+      z = 4 * rng() - 2,
+      cut = refine(v, i, [[x, z, x + 1, z]]),
+      area = (m: { v: readonly number[]; i: readonly number[] }) => {
+        let a = 0;
+        for (let k = 0; k < m.i.length; k += 3) {
+          const [p, q, r] = [m.i[k]!, m.i[k + 1]!, m.i[k + 2]!].map((o) => [m.v[o * 3]!, m.v[o * 3 + 2]!]) as [number[], number[], number[]];
+          a += Math.abs((q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!)) / 2;
+        }
+        return a;
+      };
+    expect(cut.i.length / 3).toBeLessThan(2000);
+    expect(area(cut)).toBeCloseTo(area({ v, i }), 3);
+  }
+});
