@@ -23,7 +23,7 @@ from . import (
     terrain,
 )
 from .targets import split
-from .ride import read, remove, only
+from .ride import read, remove, only, reverse
 from .road_trace import adjust
 
 ROUTES = sources.ROOT / "data" / "routes"
@@ -52,7 +52,7 @@ def segment(id, is_new=None, destination: Path = ROUTES) -> list | None:
     return json.loads(f.read_text()) if f.exists() else None
 
 
-def ridden_track(file: Path, trim=300, destination: Path = ROUTES, removal=None, between=None):
+def ridden_track(file: Path, trim=300, destination: Path = ROUTES, removal=None, between=None, reversed=False):
     """(id, ride) with the cuts and the segment it has recorded: the one that is drawn and the one looked at for facades."""
     file = Path(file)
     id = hashlib.sha1(file.read_bytes()).hexdigest()[:12]
@@ -67,13 +67,15 @@ def ridden_track(file: Path, trim=300, destination: Path = ROUTES, removal=None,
         cuts(id, removal, destination)
     if between:
         segment(id, between, destination)
+    if reversed:  # another route, with its own id: the cuts are still those of the ride as it was ridden
+        id, s = hashlib.sha1(f"{id}-reversed".encode()).hexdigest()[:12], reverse(s)
     return id, s
 
 
-def create(file: Path, trim=300, name="", progress=print, destination: Path = ROUTES, removal=None, between=None) -> dict:
+def create(file: Path, trim=300, name="", progress=print, destination: Path = ROUTES, removal=None, between=None, reversed=False) -> dict:
     file = Path(file)
     progress("Reading the ride")
-    id, s = ridden_track(file, trim, destination, removal, between)
+    id, s = ridden_track(file, trim, destination, removal, between, reversed)
     segments = split(s) if s.watts is not None else None
     near, frame = zones(s)
     o = np.array([frame.x0, frame.y0])
@@ -281,7 +283,7 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
     fx = destination / f"{id}-exceptions.json"
     data, b = package.mount(
         id,
-        name or _name(file, s),
+        name or _name(file, s) + (" (reversed)" if reversed else ""),
         s,
         t,
         elevations,

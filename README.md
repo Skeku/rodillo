@@ -66,6 +66,7 @@ You also need [uv](https://docs.astral.sh/uv/). The first time it downloads a fe
 
 ```bash
 uv run --project generator generator/route.py create data/rides/my-ride.fit --name "My ride"
+uv run --project generator generator/route.py create data/rides/my-ride.fit --reverse --name "My ride, the other way"  # optional
 ```
 
 The `.route` file appears in `data/routes/`. Bring it into the app with the **+** button. Optionally, [give the houses their real colors](docs/facades.md).

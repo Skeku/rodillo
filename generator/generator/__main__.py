@@ -33,6 +33,11 @@ def main():
                 type=segment,
                 help="meters of the ride, after the cuts, that the route keeps, such as 19500-47450. It is remembered",
             )
+            q.add_argument(
+                "--reverse",
+                action="store_true",
+                help="the same road the other way, as a separate route. Without the watts of the ride, which belong to the other direction",
+            )
     q = s.add_parser("cover")
     q.add_argument("route", type=Path)
     q.add_argument("image", type=Path)
@@ -70,7 +75,7 @@ def main():
                 f"Area of {c.width / 1000:.0f} x {c.high / 1000:.0f} km: {e['request_count']} requests, about {e['mb']} MB if nothing is downloaded yet"
             )
         else:
-            r = create(a.file, a.trim, a.name, removal=a.remove, between=a.segment)
+            r = create(a.file, a.trim, a.name, removal=a.remove, between=a.segment, reversed=a.reverse)
             print(f"{r['file_name']}: {r['mb']:.0f} MB, {r['data']['extent'] / 1000:.1f} km, {r['on_road_pct']:.0f} % on the map")
             for v in r["notices"]:
                 print(" ", v)
