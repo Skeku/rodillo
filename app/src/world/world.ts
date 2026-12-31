@@ -55,6 +55,7 @@ function geometryData(m: MeshPart): BufferGeometry {
   if (m.uv) g.setAttribute('uv', new BufferAttribute(m.uv, 2));
   if (m.house) g.setAttribute('aHouse', new BufferAttribute(m.house, 4));
   if (m.facadeData) g.setAttribute('aFacade', new BufferAttribute(m.facadeData, 4));
+  if (m.flow) g.setAttribute('aFlow', new BufferAttribute(m.flow, 3));
   g.setIndex(new BufferAttribute(m.idx, 1));
   g.computeBoundingSphere();
   return g;

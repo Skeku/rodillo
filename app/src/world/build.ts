@@ -2,6 +2,7 @@ import { COLUMNS, ROWS_N, type Plate } from './groundFloors';
 import { GROUND_FLOOR, house, Houses, WALL, type Edificio } from './houses';
 import { thing, type Thing } from './props';
 import { pave } from './pavement';
+import { refine, ribbonFlow, sheetFlow, shoreline } from './flow';
 
 /** Geometry of a 500 m chunk from its data. Pure: runs in a worker and is tested without graphics.
  *  Everything is relative to the chunk's northwest corner: 16 km from the origin, absolute coordinates would make the image jitter. */
@@ -74,6 +75,7 @@ export type MeshPart = {
   uv?: Float32Array;
   house?: Float32Array;
   facadeData?: Float32Array;
+  /** Only in the water: speed towards x and z, and meters to the waterline (`flow.ts`). */ flow?: Float32Array;
   idx: Uint32Array;
   /** From here on, the coarse triangles for viewing from afar. */ far?: number;
   /** The first ones, which are enough from afar: the rest are eaves, bay windows and chimneys. */ basic?: number;
@@ -1962,8 +1964,13 @@ export function buildChunk(rawData: ChunkData): ChunkParts {
     for (const r of [-0.5, 0.5]) sweep(rails, p, () => TRAIN_LANE.map(([a, b]) => [a + r, b] as const));
   }
   for (const b of o.mouths ?? []) trainMouth(houses, rel([b.p])[0]!, b.d, b.width);
+  let flow: number[] = [];
   if (o.water) {
-    extend(river, o.water, x0, z0, false);
+    const own = o.water.v.map((q, i) => (i % 3 === 0 ? q - x0 : i % 3 === 2 ? q - z0 : q)),
+      shore = shoreline(own, o.water.i),
+      sheet = refine(own, o.water.i, shore);
+    extend(river, sheet, 0, 0, false);
+    flow = sheetFlow(sheet.v, shore, { heights: rawData.heights, base: o.base });
     moveAside(ballast, o.water, x0, z0);
   }
   for (const r of o.rivers ?? []) {
@@ -1971,8 +1978,10 @@ export function buildChunk(rawData: ChunkData): ChunkParts {
       y = r.kind === 'river' ? 0.35 : 0.05;
     sweep(river, rel(r.points), () => [
       [-w, y],
+      [0, y],
       [w, y],
     ]);
+    flow.push(...ribbonFlow(r.points, w));
   }
   const water = [
       ...(o.rivers ?? []).filter((r) => r.kind === 'river').flatMap((r) => r.points),
@@ -2037,6 +2046,7 @@ export function buildChunk(rawData: ChunkData): ChunkParts {
   putIn('ballast', ballast);
   putIn('rails', rails, false);
   putIn('river', river);
+  if (meshes.river) meshes.river.flow = new Float32Array(flow);
   const ed = houses.mesh();
   if (ed) meshes.buildings = ed;
   const numbering = number_(houses.plates);
@@ -2052,7 +2062,7 @@ export function buildChunk(rawData: ChunkData): ChunkParts {
 /** Buffers transferred to the main thread without copying them. */
 export const transferables = (p: ChunkParts): ArrayBuffer[] =>
   [
-    ...Object.values(p.meshes).flatMap((m) => [m.pos, m.nor, m.idx, m.uv, m.house, m.facadeData]),
+    ...Object.values(p.meshes).flatMap((m) => [m.pos, m.nor, m.idx, m.uv, m.house, m.facadeData, m.flow]),
     p.trees,
     ...p.verge.flatMap((l) => [l.matrices, l.tints]),
   ]

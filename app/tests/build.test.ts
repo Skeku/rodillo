@@ -8,6 +8,7 @@ import {
   GROUND,
   buildChunk,
   splice,
+  transferables,
   fitIn,
   reader,
   NODES,
@@ -158,6 +159,8 @@ test('an empty chunk or one with odd data does not break', async () => {
   const p = buildChunk(d);
   expect(p.meshes.buildings).toBeUndefined();
   expect(p.meshes.river).toBeDefined();
+  expect(p.meshes.river!.flow).toHaveLength(p.meshes.river!.pos.length);
+  expect(transferables(p)).toContain(p.meshes.river!.flow!.buffer);
   for (const m of Object.values(p.meshes)) expect(m.pos.every(Number.isFinite) && m.nor.every(Number.isFinite)).toBe(true);
 });
 test('the single surface faces up and adds no skirt at the joint with its neighbour', async () => {
