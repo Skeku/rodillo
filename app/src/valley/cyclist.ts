@@ -32,6 +32,7 @@ import {
 import { bicycle, bottomBracket, CENTERLINE, CRANK, DOWN_HAND, FRONT_WHEEL, REAR_WHEEL, rearLight, WHEEL, wheel } from './bicycle';
 import { inValley, type Commons } from './light';
 import { C, color, v } from './parts';
+import { SHINE } from './shine';
 
 const PEDAL_TO_ANKLE = v(0, 0.092, 0.098); // the cleat goes under the metatarsal
 
@@ -82,12 +83,13 @@ export function createCyclist(
           }
         : rim
           ? {
+              ...SHINE,
               keyName: 'cyclist-rim',
-              fragment: 'uniform vec3 uRim;',
+              fragment: `${SHINE.fragment} uniform vec3 uRim;`,
               uniforms: { uRim: rim },
               final: 'gl_FragColor.rgb += uRim * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.5) * 0.5;',
             }
-          : { keyName: 'cyclist' },
+          : { ...SHINE, keyName: 'cyclist-shine' },
     );
   const dressed = new Set<BufferGeometry>();
   // No color but in place: that way the shadow keeps the whole body.

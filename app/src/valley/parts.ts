@@ -19,6 +19,20 @@ export const C = {
   rubber: 0x101112,
   light: 0xc2261c,
   waterBottle: 0xdfe3df,
+  // Only on the bike: each one has its own shine in `shine.ts`.
+  tyre: 0x141516,
+  rim: 0x1a1c1e,
+  decal: 0x5c6164,
+  steel: 0x777a7e,
+  chain: 0x696a6c,
+  pin: 0x474849,
+  spoke: 0x3a3d3f,
+  alloy: 0x4a4e51,
+  tape: 0x151617,
+  bottleCap: 0x2a2d2f,
+  screen: 0x4c5a55,
+  digit: 0xc9d2cc,
+  shell: 0x18191b,
 };
 export const v = (x: number, y: number, z: number) => new Vector3(x, y, z),
   color = (h: number) => new Color(h);

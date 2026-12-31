@@ -53,7 +53,7 @@ test('measures what a person on a bike does and stays lightweight', () => {
   }
   expect(high).toBeGreaterThan(1.6);
   expect(high).toBeLessThan(1.75);
-  expect(tris).toBeLessThan(27000);
+  expect(tris).toBeLessThan(40000); // up to 22000 of them, the bike
   expect(l.length).toBeLessThan(6); // one for the whole body
 });
 test('seated, tucked, standing or leaning, hands and feet never come off the bike', () => {
