@@ -1175,7 +1175,7 @@ button {
   .menu .interrupted {
     grid-template-columns: 1fr;
   }
-  .riding[data-sizeName] {
+  .riding[data-size-name] {
     --k: 0.7;
   }
   .riding .near {
