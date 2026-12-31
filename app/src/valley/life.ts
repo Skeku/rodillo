@@ -1,4 +1,4 @@
-import { Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D } from 'three';
+import { Group, Matrix4, Mesh, MeshStandardMaterial, SkinnedMesh, Quaternion, Vector3, type Object3D } from 'three';
 import type { Rolling } from '../world/cars';
 import type { World } from '../world/world';
 import { readLife, Traffic, type Vehicle } from '../world/traffic';
@@ -188,6 +188,7 @@ export function createLife(route: Route, world: World, pickedOne = readLife()) {
           if (o instanceof Mesh) {
             o.geometry.dispose();
             (o.material as MeshStandardMaterial).dispose();
+            if (o instanceof SkinnedMesh) o.skeleton.dispose();
           }
         });
       for (const { o } of motorbikes) o.geometry.dispose();

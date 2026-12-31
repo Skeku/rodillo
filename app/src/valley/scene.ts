@@ -270,6 +270,7 @@ async function mount(
         effort
           ? {
               ...posture.watch({ kmh, rpm, gradient: p.slope, ...effort }, dt),
+              lean: roll,
               greets: life.greeting && kmh > 5 && !firstOne ? 1 : 0,
               celebrates: achievements.watch(m, kmh, ghost === null ? null : ghost - m, dt) && !firstOne ? 1 : 0,
             }

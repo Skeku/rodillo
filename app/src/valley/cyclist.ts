@@ -1,201 +1,46 @@
 import {
   AdditiveBlending,
-  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  CatmullRomCurve3,
   Color,
   DataTexture,
   Group,
-  Matrix4,
   Mesh,
+  type Material,
   MeshStandardMaterial,
   Quaternion,
+  type Skeleton,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
-  Vector3,
+  type Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+  bend,
+  createBody,
+  dressBones,
+  elbowPole,
+  HAND,
+  HIP,
+  kneePole,
+  orient,
+  PELVIS,
+  THIGH,
+  CALF,
+  ARM,
+  FOREARM,
+  type Bones,
+} from './body';
 import { inValley, type Commons } from './light';
-
-/** Road cyclist modeled in code, life size and facing -z. Colors go in the vertices: a single material. */
-const C = {
-  jersey: 0x8c9f35,
-  dark: 0x4d5a1c,
-  cream: 0xe9e4d2,
-  bibShorts: 0x15181a,
-  skin: 0xb07a58,
-  sock: 0xeceae2,
-  shoeItem: 0xdcdad3,
-  sole: 0x1b1d1f,
-  hull: 0xe6e5de,
-  gap: 0x1c1f20,
-  glove: 0x1d2022,
-  onFrame: 0x27404a,
-  carbon: 0x17191b,
-  metal: 0x9aa0a3,
-  rubber: 0x101112,
-  light: 0xc2261c,
-  waterBottle: 0xdfe3df,
-};
-const v = (x: number, y: number, z: number) => new Vector3(x, y, z),
-  color = (h: number) => new Color(h);
-/** Section: center, half width, half depth and forward offset of the curve. */
-type RingShape = [p: Vector3, width: number, background: number];
-
-export class Part {
-  pos: number[] = [];
-  nor: number[] = [];
-  col: number[] = [];
-  idx: number[] = [];
-  /** Smooth sleeve over several sections. `tint` gives the color of each segment, with a clean cut between segments. */
-  sleeveMesh(
-    a: readonly RingShape[],
-    tint: (t: number, spin: number) => number,
-    faces = 18,
-    steps = 5,
-    cover = true,
-    bumps: (t: number, spin: number) => number = () => 1,
-  ): this {
-    const centerline = new CatmullRomCurve3(
-        a.map((q) => q[0]),
-        false,
-        'centripetal',
-      ),
-      N = (a.length - 1) * steps,
-      f: { c: Vector3; x: Vector3; y: Vector3; w: number; d: number }[] = [];
-    let side = Math.abs(centerline.getTangent(0).x) > 0.95 ? v(0, 0, 1) : v(1, 0, 0); // a single tube from side to side came to nothing
-    for (let i = 0; i <= N; i++) {
-      const t = i / N,
-        k = Math.min(a.length - 2, Math.floor(t * (a.length - 1))),
-        u = t * (a.length - 1) - k,
-        s = u * u * (3 - 2 * u),
-        T = centerline.getTangent(t);
-      side = side.clone().addScaledVector(T, -side.dot(T)).normalize();
-      f.push({
-        c: centerline.getPoint(t),
-        x: side,
-        y: T.clone().cross(side).normalize(),
-        w: a[k]![1] + (a[k + 1]![1] - a[k]![1]) * s,
-        d: a[k]![2] + (a[k + 1]![2] - a[k]![2]) * s,
-      });
-    }
-    const point = (i: number, j: number) => {
-      const q = f[i]!,
-        g = (j / faces) * Math.PI * 2,
-        r = bumps(i / N, g);
-      return q.c
-        .clone()
-        .addScaledVector(q.x, Math.cos(g) * q.w * r)
-        .addScaledVector(q.y, Math.sin(g) * q.d * r);
-    };
-    const normal = (i: number, j: number) => {
-      const a1 = point(Math.min(N, i + 1), j).sub(point(Math.max(0, i - 1), j)),
-        b1 = point(i, j + 1).sub(point(i, j - 1));
-      return b1.cross(a1).normalize();
-    };
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < faces; j++) {
-        const c = color(tint((i + 0.5) / N, ((j + 0.5) / faces) * Math.PI * 2)),
-          b = this.pos.length / 3;
-        for (const [p, q] of [
-          [i, j],
-          [i, j + 1],
-          [i + 1, j + 1],
-          [i + 1, j],
-        ] as const) {
-          this.pos.push(...point(p, q).toArray());
-          this.nor.push(...normal(p, q).toArray());
-          this.col.push(c.r, c.g, c.b);
-        }
-        this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-      }
-    if (cover)
-      for (const i of [0, N]) {
-        const s = i ? 1 : -1,
-          n = centerline.getTangent(i / N).multiplyScalar(s),
-          c = color(tint(i ? 1 : 0, 0)),
-          b = this.pos.length / 3;
-        for (let j = -1; j < faces; j++) {
-          const p = j < 0 ? f[i]!.c : point(i, j);
-          this.pos.push(...p.toArray());
-          this.nor.push(...n.toArray());
-          this.col.push(c.r, c.g, c.b);
-        }
-        for (let j = 0; j < faces; j++) {
-          const p = b + 1 + j,
-            q = b + 1 + ((j + 1) % faces);
-          this.idx.push(...(s > 0 ? [b, p, q] : [b, q, p]));
-        }
-      }
-    return this;
-  }
-  tube(a: Vector3, b: Vector3, r: number, c: number, r2 = r, faces = 8): this {
-    return this.sleeveMesh(
-      [
-        [a, r, r],
-        [b, r2, r2],
-      ],
-      () => c,
-      faces,
-      1,
-    );
-  }
-  curve(p: Vector3[], r: number, c: number, faces = 8): this {
-    return this.sleeveMesh(
-      p.map((q): RingShape => [q, r, r]),
-      () => c,
-      faces,
-      4,
-    );
-  }
-  geo(): BufferGeometry {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
-    g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
-    g.setIndex(this.idx);
-    return g;
-  }
-}
-/** Closed ring around the x axis. */
-export function hoop(p: Part, R: number, width: number, high: number, c: number, laps = 40, faces = 8): void {
-  const col = color(c),
-    b = p.pos.length / 3;
-  for (let i = 0; i <= laps; i++)
-    for (let j = 0; j < faces; j++) {
-      const a = (i / laps) * Math.PI * 2,
-        g = (j / faces) * Math.PI * 2,
-        r = R + Math.cos(g) * high,
-        n = v(Math.sin(g) / width, (Math.cos(g) * Math.cos(a)) / high, (Math.cos(g) * Math.sin(a)) / high).normalize();
-      p.pos.push(Math.sin(g) * width, Math.cos(a) * r, Math.sin(a) * r);
-      p.nor.push(...n.toArray());
-      p.col.push(col.r, col.g, col.b);
-    }
-  for (let i = 0; i < laps; i++)
-    for (let j = 0; j < faces; j++) {
-      const q = (j + 1) % faces,
-        A = b + i * faces;
-      p.idx.push(A + j, A + faces + j, A + q, A + q, A + faces + j, A + faces + q);
-    }
-}
+import { C, color, hoop, Part, v } from './parts';
 
 const CENTERLINE = v(0, 0.275, 0.07),
   WHEEL = 0.34,
   CRANK = 0.1725,
-  THIGH = 0.425,
-  CALF = 0.415,
-  ARM = 0.27,
-  FOREARM = 0.25,
   REAR_WHEEL = 0.485,
   FRONT_WHEEL = -0.5;
-const PELVIS = v(0, 0.965, 0.215),
-  NAPE = v(0, 1.405, -0.208),
-  HIP = (s: number) => v(s * 0.082, 0, 0),
-  SHOULDER = (s: number) => v(s * 0.172, 0.387, -0.383),
-  HAND = (s: number) => v(s * 0.205, 1.0, -0.435),
-  DOWN_HAND = (s: number) => v(s * 0.212, 0.845, -0.395);
+const DOWN_HAND = (s: number) => v(s * 0.212, 0.845, -0.395);
 
 function bicycle(): BufferGeometry {
   const p = new Part(),
@@ -336,245 +181,6 @@ function bottomBracket(): BufferGeometry {
   }
   return mergeGeometries([chainring, b.geo()]);
 }
-function torso(): BufferGeometry {
-  const p = new Part(),
-    back: RingShape[] = [
-      [v(0, 0.915, 0.262), 0.098, 0.072],
-      [v(0, 0.955, 0.258), 0.146, 0.114],
-      [v(0, 1.03, 0.205), 0.155, 0.12],
-      [v(0, 1.125, 0.105), 0.14, 0.104],
-      [v(0, 1.225, 0.005), 0.153, 0.112],
-      [v(0, 1.315, -0.095), 0.18, 0.112],
-      [v(0, 1.368, -0.165), 0.172, 0.088],
-      [v(0, 1.405, -0.208), 0.092, 0.068],
-      [v(0, 1.425, -0.226), 0.062, 0.06],
-    ];
-  p.sleeveMesh(
-    back,
-    (t, g) => {
-      const side = Math.abs(Math.cos(g));
-      return t < 0.285
-        ? C.bibShorts
-        : t > 0.965
-          ? C.cream
-          : t > 0.6 && t < 0.665
-            ? C.cream
-            : t < 0.32
-              ? C.dark
-              : side > 0.9 && t < 0.6
-                ? C.dark
-                : C.jersey;
-    },
-    28,
-    7,
-  );
-  // Three pockets on the lower back, with what's carried inside.
-  for (const [x, w, h] of [
-    [-0.075, 0.032, 0.075],
-    [0, 0.034, 0.09],
-    [0.075, 0.032, 0.07],
-  ] as const) {
-    const below = v(x, 1.092 - Math.abs(x) * 0.25, 0.268 - Math.abs(x) * 0.38),
-      climbs = v(0, 0.72, -0.69).multiplyScalar(h);
-    p.sleeveMesh(
-      [
-        [below, w * 0.8, 0.012],
-        [below.clone().addScaledVector(climbs, 0.5), w, 0.024],
-        [below.clone().add(climbs), w * 0.95, 0.013],
-      ],
-      (t) => (t > 0.86 ? C.cream : C.jersey),
-      12,
-      4,
-    );
-  }
-  for (const s of [-1, 1])
-    p.sleeveMesh(
-      [
-        [v(s * 0.118, 1.362, -0.15), 0.06, 0.066],
-        [v(s * 0.168, 1.352, -0.166), 0.059, 0.063],
-        [v(s * 0.196, 1.338, -0.174), 0.04, 0.044],
-      ],
-      () => C.jersey,
-      14,
-      4,
-    );
-  return p.geo();
-}
-/** Neck, head and helmet: separate so it keeps looking ahead when crouching. */
-function head(): BufferGeometry {
-  const p = new Part();
-  p.sleeveMesh(
-    [
-      [v(0, 1.405, -0.212), 0.056, 0.056],
-      [v(0, 1.455, -0.247), 0.053, 0.056],
-      [v(0, 1.5, -0.268), 0.056, 0.062],
-    ],
-    () => C.skin,
-    14,
-    3,
-  );
-  // Head and helmet: five ventilation channels and a tapered rear.
-  p.sleeveMesh(
-    [
-      [v(0, 1.43, -0.325), 0.03, 0.03],
-      [v(0, 1.465, -0.315), 0.062, 0.078],
-      [v(0, 1.525, -0.295), 0.076, 0.096],
-      [v(0, 1.585, -0.283), 0.072, 0.09],
-    ],
-    () => C.skin,
-    16,
-    4,
-  );
-  for (const s of [-1, 1])
-    p.sleeveMesh(
-      [
-        [v(s * 0.074, 1.497, -0.275), 0.008, 0.013],
-        [v(s * 0.083, 1.527, -0.268), 0.01, 0.019],
-        [v(s * 0.08, 1.55, -0.268), 0.007, 0.012],
-      ],
-      () => C.skin,
-      8,
-      3,
-    );
-  const channel = (g: number) => Math.cos(g * 7);
-  p.sleeveMesh(
-    [
-      [v(0, 1.578, -0.432), 0.03, 0.018],
-      [v(0, 1.592, -0.4), 0.074, 0.048],
-      [v(0, 1.597, -0.335), 0.096, 0.078],
-      [v(0, 1.588, -0.255), 0.099, 0.086],
-      [v(0, 1.568, -0.178), 0.084, 0.068],
-      [v(0, 1.548, -0.128), 0.045, 0.032],
-    ],
-    (t, g) => (Math.sin(g) * 1 < -0.35 ? C.gap : channel(g) < -0.45 && t > 0.14 && t < 0.86 ? C.gap : C.hull),
-    42,
-    6,
-    true,
-    (t, g) => 1 + (channel(g) < -0.45 && t > 0.14 && t < 0.86 ? -0.07 : 0.015),
-  );
-  return p.geo();
-}
-function hand(s: number): BufferGeometry {
-  const p = new Part();
-  {
-    p.sleeveMesh(
-      [
-        [HAND(s), 0.027, 0.023],
-        [v(s * 0.206, 0.992, -0.465), 0.037, 0.024],
-        [v(s * 0.206, 0.975, -0.505), 0.037, 0.023],
-        [v(s * 0.206, 0.945, -0.532), 0.03, 0.017],
-      ],
-      (t) => (t < 0.7 ? C.glove : C.skin),
-      12,
-      4,
-    );
-    p.curve([v(s * 0.178, 0.985, -0.468), v(s * 0.172, 0.962, -0.495), v(s * 0.183, 0.938, -0.5)], 0.0105, C.glove, 7);
-  }
-  return p.geo();
-}
-// Arms and legs along -y, with the upper joint at the origin.
-function arm(): BufferGeometry {
-  return new Part()
-    .sleeveMesh(
-      [
-        [v(0, 0.02, 0), 0.05, 0.053],
-        [v(0, -0.08, 0), 0.049, 0.052],
-        [v(0, -0.17, 0), 0.042, 0.044],
-        [v(0, -ARM, 0), 0.036, 0.037],
-        [v(0, -ARM - 0.028, 0), 0.022, 0.023],
-      ],
-      (t) => (t < 0.52 ? C.jersey : t < 0.57 ? C.cream : C.skin),
-      14,
-      5,
-    )
-    .geo();
-}
-function forearm(): BufferGeometry {
-  return new Part()
-    .sleeveMesh(
-      [
-        [v(0, 0.02, 0), 0.026, 0.027],
-        [v(0, -0.03, 0), 0.037, 0.038],
-        [v(0, -0.1, 0), 0.036, 0.036],
-        [v(0, -0.19, 0), 0.026, 0.025],
-        [v(0, -FOREARM - 0.012, 0), 0.024, 0.021],
-      ],
-      () => C.skin,
-      14,
-      5,
-    )
-    .geo();
-}
-function thigh(): BufferGeometry {
-  return new Part()
-    .sleeveMesh(
-      [
-        [v(0, 0.045, 0.01), 0.074, 0.088],
-        [v(0, -0.04, 0.002), 0.083, 0.094],
-        [v(0, -0.17, -0.008), 0.072, 0.081],
-        [v(0, -0.31, -0.004), 0.057, 0.063],
-        [v(0, -THIGH + 0.01, -0.004), 0.05, 0.053],
-        [v(0, -THIGH - 0.03, -0.004), 0.04, 0.043],
-        [v(0, -THIGH - 0.05, -0.002), 0.014, 0.015],
-      ],
-      (t) => (t < 0.485 ? C.bibShorts : t < 0.52 ? C.dark : C.skin),
-      18,
-      6,
-    )
-    .geo();
-}
-function calfPart(): BufferGeometry {
-  return new Part()
-    .sleeveMesh(
-      [
-        [v(0, 0.03, 0), 0.028, 0.03],
-        [v(0, -0.03, 0.002), 0.045, 0.049],
-        [v(0, -0.125, 0.014), 0.052, 0.056],
-        [v(0, -0.25, 0.007), 0.038, 0.04],
-        [v(0, -0.355, 0), 0.028, 0.031],
-        [v(0, -CALF, 0), 0.03, 0.034],
-      ],
-      (t) => (t > 0.7 ? C.sock : C.skin),
-      16,
-      5,
-    )
-    .geo();
-}
-/** Foot with the ankle at the origin and the toe towards -z. */
-function shoe(): BufferGeometry {
-  const p = new Part();
-  p.sleeveMesh(
-    [
-      [v(0, -0.045, 0.062), 0.022, 0.026],
-      [v(0, -0.035, 0.03), 0.034, 0.042],
-      [v(0, -0.04, -0.03), 0.036, 0.038],
-      [v(0, -0.055, -0.1), 0.045, 0.027],
-      [v(0, -0.062, -0.165), 0.032, 0.018],
-    ],
-    (_, g) => (Math.sin(g) > 0.45 ? C.sole : C.shoeItem),
-    16,
-    5,
-  );
-  p.sleeveMesh(
-    [
-      [v(0, 0.022, 0.006), 0.031, 0.035],
-      [v(0, -0.03, 0.004), 0.034, 0.042],
-    ],
-    () => C.sock,
-    12,
-    2,
-  );
-  p.sleeveMesh(
-    [
-      [v(0, -0.083, -0.075), 0.032, 0.008],
-      [v(0, -0.083, -0.125), 0.032, 0.008],
-    ],
-    () => C.metal,
-    8,
-    1,
-  );
-  return p.geo();
-}
 const PEDAL_TO_ANKLE = v(0, 0.092, 0.098); // the cleat goes under the metatarsal
 
 /** Brightness of the rear light, from 0 to 1: two flashes in a row every 1.2 s over a faint light. */
@@ -631,6 +237,7 @@ export type Pose = {
   /** 1, fist raised: has topped out or has passed their ghost */ celebrates?: number;
   /** 0 seated, 1 standing */ foot: number;
   /** 0 hands on top, 1 down with a flat back */ aero: number;
+  /** Lean in the bend, in radians; positive, to the right. */ lean?: number;
 };
 export function createCyclist(
   shared: Commons,
@@ -639,6 +246,7 @@ export function createCyclist(
   /** Color of the light that outlines them, in space. */ rim?: { value: Color },
 ): {
   group: Group;
+  /** In the rider's own space, not the world's. */ bones: Bones;
   move(meters: number, rpm: number, dt: number, pose?: Pose): void;
   firstOne(yes: boolean): void;
   markUp(yes: boolean): void;
@@ -668,13 +276,15 @@ export function createCyclist(
   // No color but in place: that way the shadow keeps the whole body.
   const nothing = make({ colorWrite: false, depthWrite: false }),
     nothing2 = make({ colorWrite: false });
-  const mesh = (rawFile: BufferGeometry, where: Group = group) => {
+  const mesh = (rawFile: BufferGeometry, where: Group = group, skeleton?: Skeleton) => {
     const g = dressed.has(rawFile) ? rawFile : dress(rawFile, clothing);
     dressed.add(g);
-    const o = new Mesh(g, mat);
+    const make = (m: MeshStandardMaterial) =>
+        skeleton ? dressBones(g, skeleton, m) : new Mesh<BufferGeometry, Material | Material[]>(g, m),
+      o = make(mat);
     o.castShadow = o.receiveShadow = !ghost;
     if (ghost) {
-      const p = new Mesh(g, nothing2);
+      const p = make(nothing2);
       p.renderOrder = 20;
       o.renderOrder = 21;
       o.add(p);
@@ -694,56 +304,26 @@ export function createCyclist(
     }),
     crank = mesh(bottomBracket(), bike);
   crank.position.copy(CENTERLINE);
-  const handGrip = new Group();
-  bike.add(handGrip);
-  const palms = [-1, 1].map((s) => mesh(hand(s), handGrip));
-  const illuminate = ghost ? null : rearLight(bike);
-  const body = new Group();
-  body.position.copy(PELVIS);
-  group.add(body);
-  const tr = mesh(torso(), body);
-  tr.position.copy(PELVIS).negate();
-  const neck = new Group();
-  neck.position.copy(NAPE).sub(PELVIS);
-  body.add(neck);
-  const cb = mesh(head(), neck);
-  cb.position.copy(NAPE).negate();
-  const thighGeo = thigh(),
-    calfGeo = calfPart(),
-    shoeGeo = shoe(),
-    upperArm = arm(),
-    upperForearm = forearm(),
-    legs = [-1, 1].map((s) => ({ s, thigh: mesh(thighGeo), calf: mesh(calfGeo), foot: mesh(shoeGeo) })),
-    arms = [-1, 1].map((s) => ({ s, high: mesh(upperArm), lowPart: mesh(upperForearm) }));
+  const illuminate = ghost ? null : rearLight(bike),
+    { geometry, skeleton, bones, shoulder, settle } = createBody(),
+    skin = mesh(geometry, group, skeleton),
+    withoutBody = [nothing, mat];
+  const SIDES = [
+    [0, -1],
+    [1, 1],
+  ] as const;
   let phase = 0.6,
     foot = 0,
     aero = 0,
+    lean = 0,
+    /** 1, without pedaling */ coasts = 0,
     greets = 0,
     waves = 0,
     fist = 0;
   const DOWN = v(0, -1, 0),
-    base = new Matrix4(),
     Q = new Quaternion(),
     X = v(1, 0, 0),
     Z = v(0, 0, 1);
-  const orient = (o: Mesh, from: Vector3, a: Vector3) => {
-    const y = from.clone().sub(a).normalize(),
-      z = X.clone().cross(y).normalize();
-    o.position.copy(from);
-    o.quaternion.setFromRotationMatrix(base.makeBasis(y.clone().cross(z), y, z));
-  };
-  /** Two-bone joint: where the elbow or knee falls, bending towards `poleDir`. */
-  const bend = (a: Vector3, b: Vector3, l1: number, l2: number, poleDir: Vector3) => {
-    const d = b.clone().sub(a),
-      l = Math.min(l1 + l2 - 0.002, d.length()),
-      k = (l1 * l1 - l2 * l2 + l * l) / (2 * l),
-      h = Math.sqrt(Math.max(0, l1 * l1 - k * k));
-    d.normalize();
-    return a
-      .clone()
-      .addScaledVector(d, k)
-      .addScaledVector(poleDir.clone().addScaledVector(d, -poleDir.dot(d)).normalize(), h);
-  };
   const place = () => {
     crank.rotation.x = -phase;
     const gentle = (t: number) => t * t * (3 - 2 * t),
@@ -753,51 +333,73 @@ export function createCyclist(
     bike.rotation.z = -0.105 * P * sway;
     const onBike = (q: Vector3) => q.applyQuaternion(bike.quaternion);
     // Standing, the pelvis rises and moves forward, and bounces a little twice per revolution.
-    body.position.set(0.018 * P * sway, PELVIS.y + P * (0.058 - 0.012 * Math.cos(2 * phase)), PELVIS.z - 0.165 * P);
-    const crouch = 0.3 * A - 0.02 * P;
-    body.quaternion
-      .setFromAxisAngle(X, -crouch)
-      .multiply(Q.setFromAxisAngle(DOWN, sway * (0.012 + 0.03 * P)))
-      .multiply(Q.setFromAxisAngle(Z, Math.sin(phase + 0.4) * 0.014 + 0.04 * P * sway));
-    neck.quaternion.setFromAxisAngle(X, crouch * 0.85);
-    for (const { s, thigh: m, calf, foot: z } of legs) {
+    const { pelvis, lumbar, chest, neck, head } = bones;
+    pelvis.position.set(0.018 * P * sway, PELVIS.y + P * (0.058 - 0.012 * Math.cos(2 * phase)), PELVIS.z - 0.165 * P);
+    // The hips rock with each leg and the chest turns the other way: the shoulders stay almost still.
+    const rock = Math.sin(phase + 0.4),
+      turn = sway * (0.02 + 0.045 * P);
+    pelvis.quaternion
+      .setFromAxisAngle(X, -(0.13 * A + 0.02 * P))
+      .multiply(Q.setFromAxisAngle(DOWN, turn))
+      .multiply(Q.setFromAxisAngle(Z, rock * 0.026 + 0.05 * P * sway));
+    // Down on the drops the back flattens from the waist; standing, it arches.
+    lumbar.quaternion
+      .setFromAxisAngle(X, 0.05 - 0.15 * A - 0.05 * P)
+      .multiply(Q.setFromAxisAngle(Z, -rock * 0.012 - 0.02 * P * sway - lean * 0.12));
+    chest.quaternion
+      .setFromAxisAngle(X, -0.05 - 0.07 * A + 0.07 * P)
+      .multiply(Q.setFromAxisAngle(DOWN, -turn * 0.8))
+      .multiply(Q.setFromAxisAngle(Z, -rock * 0.01 - 0.015 * P * sway - lean * 0.12));
+    // Eyes on the road and level, whatever the back and the bike do.
+    neck.quaternion.setFromAxisAngle(X, 0.17 * A).multiply(Q.setFromAxisAngle(Z, -lean * 0.3));
+    head.quaternion.setFromAxisAngle(X, 0.15 * A).multiply(Q.setFromAxisAngle(Z, -lean * 0.3 - 0.015 * P * sway));
+    for (const [i, s] of SIDES) {
       const a = phase + (s > 0 ? Math.PI : 0),
         pedal = v(s * 0.112, CENTERLINE.y + CRANK * Math.cos(a), CENTERLINE.z - CRANK * Math.sin(a)),
-        tip = -0.24 - 0.17 * Math.cos(a + 0.5) - 0.1 * P; // the toe drops further on the upstroke
-      z.quaternion.setFromAxisAngle(X, tip);
-      const ankle = onBike(PEDAL_TO_ANKLE.clone().applyQuaternion(z.quaternion).add(pedal));
-      z.quaternion.premultiply(bike.quaternion);
-      z.position.copy(ankle);
-      const hip = HIP(s).applyQuaternion(body.quaternion).add(body.position),
-        knee = bend(hip, ankle, THIGH, CALF, v(s * 0.04, 0, -1));
-      orient(m, hip, knee);
-      orient(calf, knee, ankle);
+        tip = -0.24 - 0.17 * Math.cos(a + 0.5) - 0.1 * P, // the toe drops further on the upstroke
+        foot = bones.feet[i];
+      foot.quaternion.setFromAxisAngle(X, tip);
+      const ankle = onBike(PEDAL_TO_ANKLE.clone().applyQuaternion(foot.quaternion).add(pedal));
+      foot.quaternion.premultiply(bike.quaternion);
+      foot.position.copy(ankle);
+      // Coasting into a bend, the inside knee opens.
+      const opens = coasts * Math.max(0, lean * s - 0.08) * 1.6,
+        hip = HIP(s).applyQuaternion(pelvis.quaternion).add(pelvis.position),
+        knee = bend(hip, ankle, THIGH, CALF, kneePole(s, s * opens));
+      orient(bones.thighs[i], hip, knee);
+      orient(bones.calves[i], knee, ankle);
     }
     const descends = v(0, (DOWN_HAND(1).y - HAND(1).y) * A, (DOWN_HAND(1).z - HAND(1).z) * A);
-    handGrip.position.copy(descends);
-    for (const { s, high, lowPart } of arms) {
-      const shoulder = SHOULDER(s).applyQuaternion(body.quaternion).add(body.position),
-        hand = onBike(HAND(s).add(descends));
-      if (s < 0) {
-        const o = palms[0]!;
-        o.quaternion.identity();
-        o.position.set(0, 0, 0);
-        if (greets > 0.001) {
-          const k = gentle(greets),
-            goes = Math.sin(waves * 8.5) * (1 - 0.75 * fist),
-            raised = v(-0.46 + 0.05 * goes + 0.16 * fist, 1.46 + (0.24 + 0.045 * Math.sin(waves * 11)) * fist, -0.4 + 0.06 * fist)
-              .add(body.position)
-              .sub(PELVIS);
-          hand.lerp(raised, k);
-          hand.y += 0.05 * Math.sin(k * Math.PI);
-          o.quaternion.setFromAxisAngle(Z, 0.28 * goes * k).multiply(Q.setFromAxisAngle(X, 1.45 * k));
-          o.position.copy(hand).applyQuaternion(bike.quaternion.clone().invert()).sub(descends).sub(HAND(-1).applyQuaternion(o.quaternion));
-        }
+    for (const [i, s] of SIDES) {
+      const from = shoulder(s),
+        hand = HAND(s).add(descends),
+        o = bones.hands[i];
+      o.quaternion.identity();
+      let out = 0.12 * P;
+      if (s < 0 && greets > 0.001) {
+        const k = gentle(greets),
+          goes = Math.sin(waves * 8.5) * (1 - 0.75 * fist),
+          raised = v(-0.46 + 0.05 * goes + 0.16 * fist, 1.46 + (0.24 + 0.045 * Math.sin(waves * 11)) * fist, -0.4 + 0.06 * fist)
+            .add(pelvis.position)
+            .sub(PELVIS);
+        hand.lerp(raised, k);
+        hand.y += 0.05 * Math.sin(k * Math.PI);
+        o.quaternion.setFromAxisAngle(Z, 0.28 * goes * k).multiply(Q.setFromAxisAngle(X, 1.45 * k));
+        out += 0.5 * k;
+        from.y += 0.02 * k;
       }
-      const elbow = bend(shoulder, hand, ARM, FOREARM, v(s * (0.75 + 0.5 * P), -0.55, 0.45));
-      orient(high, shoulder, elbow);
-      orient(lowPart, elbow, hand);
+      onBike(hand);
+      o.quaternion.premultiply(bike.quaternion);
+      o.position.copy(hand);
+      // The shoulder goes a little after a hand that is far away.
+      const reach = hand.clone().sub(from),
+        l = reach.length();
+      from.addScaledVector(reach, Math.max(0, Math.min(0.035, (l - 0.455) * 0.6)) / l);
+      const elbow = bend(from, hand, ARM, FOREARM, elbowPole(s, out));
+      orient(bones.arms[i], from, elbow);
+      orient(bones.forearms[i], elbow, hand);
     }
+    settle();
   };
   place();
   let mark: Sprite | null = null;
@@ -829,13 +431,14 @@ export function createCyclist(
   if (ghost) mark = putMark();
   return {
     group,
+    bones,
     /** Created the first time it's needed. */ markUp(yes) {
       if (yes) mark ??= putMark();
       if (mark) mark.visible = yes;
     },
     /** From the eyes you see handlebar, hands and wheel: the rest would cover the road. */
     firstOne(yes) {
-      for (const o of [tr, cb, ...legs.map((q) => q.thigh), ...arms.flatMap((q) => [q.high, q.lowPart])]) o.material = yes ? nothing : mat;
+      skin.material = yes ? withoutBody : mat;
     },
     move(meters, rpm, dt, pose) {
       illuminate?.(meters, dt);
@@ -851,12 +454,17 @@ export function createCyclist(
         if (arm && greets < 0.05) fist = pose.celebrates ? 1 : 0;
         greets += Math.sign(arm - greets) * Math.min(Math.abs(arm - greets), dt * 2.6);
         waves = greets ? waves + dt : 0;
+        lean += ((pose.lean ?? 0) - lean) * k;
       }
       if (rpm > 0) phase = (phase + (rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
       else if (pose) {
-        const missing = Math.PI - ((phase + Math.PI / 2) % Math.PI);
-        if (missing < Math.PI - 0.02) phase = (phase + Math.min(missing, 1.6 * dt)) % (Math.PI * 2);
-      } // without pedaling, the feet end up level
+        // Without pedaling the feet end up level; in a bend, with the outside one down, which is the one that carries the weight.
+        const turns = Math.PI * 2,
+          wants = Math.abs(lean) > 0.1 ? (lean > 0 ? Math.PI : 0) : phase % turns < Math.PI ? Math.PI / 2 : Math.PI * 1.5,
+          missing = ((((wants - phase + Math.PI) % turns) + turns) % turns) - Math.PI;
+        phase = (phase + Math.sign(missing) * Math.min(Math.abs(missing), 1.6 * dt) + turns) % turns;
+      }
+      coasts += ((rpm > 0 ? 0 : 1) - coasts) * k;
       if (phase !== before || pose) place();
     },
   };
