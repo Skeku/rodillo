@@ -20,6 +20,10 @@ Downloaded by the generator on your computer. The routes you create derive from 
 
 The shop interiors (`backgrounds.webp`) were generated with an AI image model.
 
+## Rider
+
+`app/src/valley/rider.json` and `riderLight.json`: the body comes from the base mesh, shape targets and bone weights of [MakeHuman](https://github.com/makehumancommunity/makehuman), by Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman team, [CC0 1.0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md). Changes: made leaner, posed on the bike, simplified and dressed; clothes, helmet, glasses and shoes are drawn by code (`app/tools/rider.py`).
+
 ## Sounds
 
 `app/public/sounds/` and the hub in `app/src/valley/sounds.json`, trimmed by `app/tools/sounds.py`. All CC0, from [BigSoundBank](https://bigsoundbank.com/licenses.html): [car](https://bigsoundbank.com/car-passing-50km-h-3-s2987.html), [motorcycle](https://bigsoundbank.com/2-motorcycle-passing-s0906.html) and [bicycle wheel](https://bigsoundbank.com/bicycle-rear-wheel-s0140.html) by Joseph Sardin; [passenger train](https://bigsoundbank.com/passage-of-a-train-6-s3416.html) and [freight train](https://bigsoundbank.com/freight-train-crossing-s3341.html) by Joseph Sardin and Axeline T.; [horn](https://bigsoundbank.com/recent-car-horn-2-s0258.html) by DenisChardonnet.

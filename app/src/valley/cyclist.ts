@@ -1,10 +1,14 @@
 import {
   BufferGeometry,
   CanvasTexture,
+  DataTexture,
+  LinearFilter,
   Color,
   Group,
   Mesh,
   type Material,
+  MeshBasicMaterial,
+  PlaneGeometry,
   MeshStandardMaterial,
   Quaternion,
   type Skeleton,
@@ -34,6 +38,7 @@ import { inValley, type Commons } from './light';
 import { C, color, v } from './parts';
 import { SHINE } from './shine';
 
+const PATCH = { width: 0.36, length: 1.5, z: (REAR_WHEEL + FRONT_WHEEL) / 2 };
 const PEDAL_TO_ANKLE = v(0, 0.092, 0.098); // the cleat goes under the metatarsal
 
 /** `ghost`: translucent and with no shadow. It first writes its depth and is then painted: that way the inner parts aren't seen. */
@@ -48,13 +53,47 @@ function dress(g: BufferGeometry, clothing: Clothing): BufferGeometry {
     const q = t.find(([a]) => a[0] === c.getX(i) && a[1] === c.getY(i) && a[2] === c.getZ(i));
     if (q) c.setXYZ(i, q[1].r, q[1].g, q[1].b);
   }
+  // Only then what is always in shadow: folds, the inside of the helmet, between the fingers.
+  const shade: Uint8Array | undefined = g.userData.shade;
+  if (shade)
+    for (let i = 0; i < c.count; i++) for (let k = 0; k < 3; k++) c.setComponent(i, k, c.getComponent(i, k) * (1 - shade[i]! / 255));
   return g;
+}
+/** The dark patch under the tires. The sun's shadow starts a few centimeters away from them, and without this the bike floated. */
+let patch: Mesh | null = null;
+function contact(): Mesh {
+  if (!patch) {
+    const w = 32,
+      h = 128,
+      px = new Uint8Array(w * h * 4);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const x = ((i + 0.5) / w - 0.5) * PATCH.width,
+          z = (0.5 - (j + 0.5) / h) * PATCH.length,
+          tire = Math.max(...[REAR_WHEEL, FRONT_WHEEL].map((q) => Math.exp(-((x / 0.028) ** 2) - ((z - q + PATCH.z) / 0.085) ** 2))),
+          fades = Math.max(0, 1 - (Math.abs(x) / (PATCH.width / 2)) ** 2) * Math.max(0, 1 - (Math.abs(z) / (PATCH.length / 2)) ** 4),
+          body = 0.24 * Math.exp(-((x / 0.09) ** 2)) * fades;
+        px[(j * w + i) * 4 + 3] = Math.round(255 * Math.min(1, 0.72 * tire + body));
+      }
+    const map = new DataTexture(px, w, h);
+    map.magFilter = map.minFilter = LinearFilter;
+    map.needsUpdate = true;
+    patch = new Mesh(
+      new PlaneGeometry(PATCH.width, PATCH.length).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    );
+    patch.name = 'contact';
+  }
+  const o = patch.clone();
+  o.position.set(0, -0.012, PATCH.z);
+  return o;
 }
 export type Pose = {
   /** 1, waves with the left hand */ greets?: number;
   /** 1, fist raised: has topped out or has passed their ghost */ celebrates?: number;
   /** 0 seated, 1 standing */ foot: number;
-  /** 0 hands on top, 1 down with a flat back */ aero: number;
+  /** 0 on the hoods, 0.5 low on the hoods with the forearms level, 1 on the drops with a flat back */ aero: number;
+  /** 1, descending without pedaling: chin to the stem, hips back, knees in */ tuck?: number;
   /** Lean in the bend, in radians; positive, to the right. */ lean?: number;
 };
 export function createCyclist(
@@ -62,6 +101,7 @@ export function createCyclist(
   ghost = false,
   clothing: Clothing = {},
   /** Color of the light that outlines them, in space. */ rim?: { value: Color },
+  /** For whoever is never seen up close: the body with half the triangles. */ light = ghost,
 ): {
   group: Group;
   /** In the rider's own space, not the world's. */ bones: Bones;
@@ -114,17 +154,20 @@ export function createCyclist(
   // The whole bike rocks when standing up; hands and feet follow it.
   const bike = new Group();
   group.add(bike);
-  mesh(bicycle(), bike);
-  const r = wheel(),
+  const detail = light ? 0.5 : 1;
+  mesh(bicycle(detail), bike);
+  const r = wheel(detail),
     wheels = [REAR_WHEEL, FRONT_WHEEL].map((z) => {
       const o = mesh(r, bike);
       o.position.set(0, WHEEL, z);
       return o;
     }),
-    crank = mesh(bottomBracket(), bike);
+    crank = mesh(bottomBracket(detail), bike);
   crank.position.copy(CENTERLINE);
+  const under = ghost || rim ? null : contact();
+  if (under) group.add(under);
   const illuminate = ghost ? null : rearLight(bike),
-    { geometry, skeleton, bones, shoulder, settle } = createBody(),
+    { geometry, skeleton, bones, shoulder, settle } = createBody(light),
     skin = mesh(geometry, group, skeleton),
     withoutBody = [nothing, mat];
   const SIDES = [
@@ -134,6 +177,7 @@ export function createCyclist(
   let phase = 0.6,
     foot = 0,
     aero = 0,
+    tuck = 0,
     lean = 0,
     /** 1, without pedaling */ coasts = 0,
     greets = 0,
@@ -141,37 +185,43 @@ export function createCyclist(
     fist = 0;
   const DOWN = v(0, -1, 0),
     Q = new Quaternion(),
+    tilted = new Quaternion(),
     X = v(1, 0, 0),
     Z = v(0, 0, 1);
   const place = () => {
     crank.rotation.x = -phase;
     const gentle = (t: number) => t * t * (3 - 2 * t),
       P = gentle(foot),
-      A = gentle(aero) * (1 - P),
+      low = gentle(Math.min(1, aero * 2)) * (1 - P),
+      A = gentle(Math.max(0, aero * 2 - 1)) * (1 - P),
+      K = gentle(tuck) * A,
+      /** From one posture to the next: on the hoods, low on them, on the drops and tucked. */
+      among = (high: number, level: number, drops: number, tucked: number) =>
+        (high + (level - high) * low + (drops - level) * A + (tucked - drops) * K) * (1 - P),
       sway = Math.sin(phase);
     bike.rotation.z = -0.105 * P * sway;
     const onBike = (q: Vector3) => q.applyQuaternion(bike.quaternion);
     // Standing, the pelvis rises and moves forward, and bounces a little twice per revolution.
     const { pelvis, lumbar, chest, neck, head } = bones;
-    pelvis.position.set(0.018 * P * sway, PELVIS.y + P * (0.058 - 0.012 * Math.cos(2 * phase)), PELVIS.z - 0.165 * P);
+    pelvis.position.set(0.018 * P * sway, PELVIS.y + P * (0.058 - 0.012 * Math.cos(2 * phase)), PELVIS.z - 0.165 * P + 0.03 * K);
     // The hips rock with each leg and the chest turns the other way: the shoulders stay almost still.
     const rock = Math.sin(phase + 0.4),
       turn = sway * (0.02 + 0.045 * P);
     pelvis.quaternion
-      .setFromAxisAngle(X, -(0.13 * A + 0.02 * P))
+      .setFromAxisAngle(X, among(0.02, -0.07, -0.21, -0.25) - 0.02 * P)
       .multiply(Q.setFromAxisAngle(DOWN, turn))
       .multiply(Q.setFromAxisAngle(Z, rock * 0.026 + 0.05 * P * sway));
     // Down on the drops the back flattens from the waist; standing, it arches.
     lumbar.quaternion
-      .setFromAxisAngle(X, 0.05 - 0.15 * A - 0.05 * P)
+      .setFromAxisAngle(X, among(0.05, -0.05, -0.15, -0.19))
       .multiply(Q.setFromAxisAngle(Z, -rock * 0.012 - 0.02 * P * sway - lean * 0.12));
     chest.quaternion
-      .setFromAxisAngle(X, -0.05 - 0.07 * A + 0.07 * P)
+      .setFromAxisAngle(X, among(0.02, -0.04, -0.12, -0.16) + 0.02 * P)
       .multiply(Q.setFromAxisAngle(DOWN, -turn * 0.8))
       .multiply(Q.setFromAxisAngle(Z, -rock * 0.01 - 0.015 * P * sway - lean * 0.12));
     // Eyes on the road and level, whatever the back and the bike do.
-    neck.quaternion.setFromAxisAngle(X, 0.17 * A).multiply(Q.setFromAxisAngle(Z, -lean * 0.3));
-    head.quaternion.setFromAxisAngle(X, 0.15 * A).multiply(Q.setFromAxisAngle(Z, -lean * 0.3 - 0.015 * P * sway));
+    neck.quaternion.setFromAxisAngle(X, among(-0.03, 0.03, 0.1, 0.12)).multiply(Q.setFromAxisAngle(Z, -lean * 0.3));
+    head.quaternion.setFromAxisAngle(X, among(-0.04, 0.08, 0.28, 0.38)).multiply(Q.setFromAxisAngle(Z, -lean * 0.3 - 0.015 * P * sway));
     for (const [i, s] of SIDES) {
       const a = phase + (s > 0 ? Math.PI : 0),
         pedal = v(s * 0.112, CENTERLINE.y + CRANK * Math.cos(a), CENTERLINE.z - CRANK * Math.sin(a)),
@@ -184,7 +234,7 @@ export function createCyclist(
       // Coasting into a bend, the inside knee opens.
       const opens = coasts * Math.max(0, lean * s - 0.08) * 1.6,
         hip = HIP(s).applyQuaternion(pelvis.quaternion).add(pelvis.position),
-        knee = bend(hip, ankle, THIGH, CALF, kneePole(s, s * opens));
+        knee = bend(hip, ankle, THIGH, CALF, kneePole(s, s * (opens - 0.03 * A - 0.05 * K)));
       orient(bones.thighs[i], hip, knee);
       orient(bones.calves[i], knee, ankle);
     }
@@ -193,28 +243,35 @@ export function createCyclist(
       const from = shoulder(s),
         hand = HAND(s).add(descends),
         o = bones.hands[i];
-      o.quaternion.identity();
+      // On the drops the fist turns: thumb up and the wrist straight behind it. On the way down it goes around the bar.
+      hand.x += s * (0.014 * A + 0.05 * Math.sin(A * Math.PI));
+      o.quaternion
+        .setFromAxisAngle(DOWN, s * 0.16 * A)
+        .multiply(Q.setFromAxisAngle(X, 0.3 * A))
+        .multiply(Q.setFromAxisAngle(Z, -s * 0.45 * A));
       let out = 0.12 * P;
       if (s < 0 && greets > 0.001) {
         const k = gentle(greets),
           goes = Math.sin(waves * 8.5) * (1 - 0.75 * fist),
-          raised = v(-0.46 + 0.05 * goes + 0.16 * fist, 1.46 + (0.24 + 0.045 * Math.sin(waves * 11)) * fist, -0.4 + 0.06 * fist)
+          raised = v(-0.46 + 0.05 * goes + 0.05 * fist, 1.46 + (0.22 + 0.04 * Math.sin(waves * 11)) * fist, -0.4 + 0.02 * fist)
             .add(pelvis.position)
             .sub(PELVIS);
         hand.lerp(raised, k);
         hand.y += 0.05 * Math.sin(k * Math.PI);
-        o.quaternion.setFromAxisAngle(Z, 0.28 * goes * k).multiply(Q.setFromAxisAngle(X, 1.45 * k));
+        o.quaternion.slerp(Q.setFromAxisAngle(Z, 0.28 * goes).multiply(tilted.setFromAxisAngle(X, 1.45)), k);
         out += 0.5 * k;
-        from.y += 0.02 * k;
+        from.y += (0.02 + 0.03 * fist) * k;
       }
       onBike(hand);
       o.quaternion.premultiply(bike.quaternion);
       o.position.copy(hand);
+      // Low, the shoulders close towards each other.
+      from.x -= s * (0.012 * A + 0.006 * K);
       // The shoulder goes a little after a hand that is far away.
       const reach = hand.clone().sub(from),
         l = reach.length();
       from.addScaledVector(reach, Math.max(0, Math.min(0.035, (l - 0.455) * 0.6)) / l);
-      const elbow = bend(from, hand, ARM, FOREARM, elbowPole(s, out));
+      const elbow = bend(from, hand, ARM, FOREARM, elbowPole(s, out - 0.14 * low, 0.35 * low));
       orient(bones.arms[i], from, elbow);
       orient(bones.forearms[i], elbow, hand);
     }
@@ -268,12 +325,16 @@ export function createCyclist(
         before = phase;
       if (pose) {
         foot += (pose.foot - foot) * k;
-        aero += (pose.aero - aero) * k;
+        // Going down on the bike takes its time: a second and a half.
+        const slow = 1 - Math.exp(-dt * 2);
+        aero += (pose.aero - aero) * slow;
+        tuck += ((pose.tuck ?? 0) - tuck) * slow;
         const arm = Math.max(pose.greets ?? 0, pose.celebrates ?? 0);
         if (arm && greets < 0.05) fist = pose.celebrates ? 1 : 0;
         greets += Math.sign(arm - greets) * Math.min(Math.abs(arm - greets), dt * 2.6);
         waves = greets ? waves + dt : 0;
         lean += ((pose.lean ?? 0) - lean) * k;
+        if (under) under.rotation.z = lean; // the patch stays flat on the road
       }
       if (rpm > 0) phase = (phase + (rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
       else if (pose) {

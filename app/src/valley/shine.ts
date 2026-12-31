@@ -24,8 +24,11 @@ const SURFACES: Partial<Record<keyof typeof C, Surface>> = {
   screen: [0.12, 0, 1],
   digit: [0.12, 0, 1],
   light: [0.2, 0, 1],
+  lens: [0.16, 0, 1],
+  hull: [0.45, 0, 0.5],
+  shoeItem: [0.5, 0, 0.4],
 };
-/** Notes the surface of every vertex by its color. It has to come before the bike is painted in another one. */
+/** Notes the surface of every vertex by its color. It has to come before the bike and the clothing are painted in another one. */
 export function polish(g: BufferGeometry): BufferGeometry {
   const c = g.getAttribute('color'),
     known = new Map(
@@ -43,7 +46,7 @@ export function polish(g: BufferGeometry): BufferGeometry {
   g.setAttribute('surface', new BufferAttribute(a, 3, true));
   return g;
 }
-/** A single material with paint, rubber, carbon and metal in it. What has no `surface`, the rider, reads zeros and stays as it was. */
+/** A single material with paint, rubber, carbon and metal in it. What is not on the list, skin and cloth, reads zeros and stays matt. */
 export const SHINE = {
   vertex: ['attribute vec3 surface; varying vec3 vSurface;', 'vSurface = surface;'] as [string, string],
   fragment: 'varying vec3 vSurface;',

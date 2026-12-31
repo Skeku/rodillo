@@ -33,6 +33,10 @@ export const C = {
   screen: 0x4c5a55,
   digit: 0xc9d2cc,
   shell: 0x18191b,
+  // Only on the rider.
+  hair: 0x2b1d14,
+  lens: 0x14181d,
+  lip: 0x9a5f4a,
 };
 export const v = (x: number, y: number, z: number) => new Vector3(x, y, z),
   color = (h: number) => new Color(h);
