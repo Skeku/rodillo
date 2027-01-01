@@ -6,8 +6,14 @@ Rodillo is in **alpha**: there are no numbered releases yet, so entries go by da
 
 ## 2027-01-01
 
+### Added
+
+- `route.py slopes`: recomputes the gradient of routes already created, without downloading anything.
+- The app reads how many watts the trainer can hold and never asks for more.
+
 ### Changed
 
+- Real gradient is felt sooner: short climbs reach the trainer almost as steep as they are, instead of smoothed over their surroundings. Routes created before need `route.py slopes data/routes/*.route`.
 - README: it says from the start that this is an alpha, which maps have to be downloaded by hand and whose work it is built on.
 
 ### Known issues

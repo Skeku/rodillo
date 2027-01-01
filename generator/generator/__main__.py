@@ -4,7 +4,7 @@ from pathlib import Path
 from . import circuit, facades, space
 from .create import ROUTES, create, zones
 from .sources import NoData, estimate
-from .package import RouteError, set_cover
+from .package import RouteError, renew_slope, set_cover
 from .ride import RideError, read
 
 
@@ -41,6 +41,8 @@ def main():
     q = s.add_parser("cover")
     q.add_argument("route", type=Path)
     q.add_argument("image", type=Path)
+    q = s.add_parser("slopes", help="recomputes the trainer gradient of routes already created, without downloading anything")
+    q.add_argument("routes", type=Path, nargs="+")
     q = s.add_parser("facades", help="downloads the facade photos along the route and builds the contact sheets to read")
     q.add_argument("file", type=Path)
     q.add_argument("--trim", type=float, default=300, help="meters at the start and end that are not requested: your home doorway")
@@ -57,6 +59,9 @@ def main():
             print(space.create(a.layout, ROUTES, a.name))
         elif a.command == "cover":
             print(f"{a.route}: cover of {set_cover(a.route, a.image) / 1000:.0f} KB")
+        elif a.command == "slopes":
+            for f in a.routes:
+                print(f"{f}: {'done' if renew_slope(f) else 'left as it was: its gradient is drawn by hand'}")
         elif a.command == "facades":
             facades.ensure_clear()
             r = facades.near_route(a.file, a.trim)
