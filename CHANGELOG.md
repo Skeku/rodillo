@@ -14,7 +14,7 @@ Rodillo is in **alpha**: there are no numbered releases yet, so entries go by da
 
 ### Changed
 
-- New app icon: an R whose leg is a road, with a rider on it.
+- New app icon: an R that is also a rider seen from the side. Made with Blender (`app/tools/icon/icon.py`).
 - Real gradient is felt sooner: short climbs reach the trainer almost as steep as they are, instead of smoothed over their surroundings. Routes created before need `route.py slopes data/routes/*.route`.
 - The four ways to ride fit on one line (Your Ride, Watts, Gradient, Workout) and their explanations are shorter.
 - README: it says from the start that this is an alpha, which maps have to be downloaded by hand and whose work it is built on.
