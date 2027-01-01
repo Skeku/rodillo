@@ -85,7 +85,7 @@ It installs the app with every route in `data/routes/`. With a free Apple accoun
 
 - The detail comes from Spanish public data (IGN/CNIG, Catastro, MITECO), without houses from the land registry in Navarre and the Basque Country, which keep their own. **Outside Spain the scenery is approximate**: the road is yours, but terrain is coarser, houses are generic and there is no aerial photo. For Portugal or the south of France, add `--world`; farther away it is used by itself. Adding another country in detail means writing its sources, as `sources.py` and `cadastre.py` do for Spain.
 - Tested with one trainer (Wahoo KICKR CORE) and one iPad (iPad Pro 11, M1). Other FTMS trainers should work, but nobody has checked.
-- Walls and guardrails can be read from IGN laser sheets, downloaded by hand into `data/cache/lidar3/`, but [that step is broken right now](CHANGELOG.md).
+- Walls and guardrails can be read from IGN laser sheets, downloaded by hand into `data/cache/lidar3/`. Without them, they are placed by rules.
 
 ## Structure
 
