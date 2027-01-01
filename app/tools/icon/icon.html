@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- The app icon. Each version is a capture, from the root of the repository:
+  for m in light dark tinted; do node app/tools/capture.mjs "file://$PWD/app/tools/icon/icon.html?$m" app/ios/App/App/Assets.xcassets/AppIcon.appiconset/icon-$m.png --size=1024x1024 --wait=800; done
+  The letter is the R of Instrument Sans (SIL OFL 1.1); its leg, a road. The rider was generated with an AI image model. -->
+<style>
+  body { margin: 0; background: #000; }
+  svg { display: block; }
+  .tinted image { filter: grayscale(1) contrast(1.15) brightness(1.15); }
+</style>
+<body>
+  <svg width="1024" height="1024" viewBox="0 0 1024 1024">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient>
+      <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient>
+      <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="15" /></filter>
+    </defs>
+    <rect width="1024" height="1024" fill="url(#sky)" />
+    <!-- In the units of the letter, with up as up. -->
+    <g id="letter" transform="translate(120 868) scale(1.0 -1.0)">
+      <path id="shadow" d="M62 -14H196V300L400 -14H770L470 330H62Z" filter="url(#soft)" opacity="0.28" />
+      <!-- White to its edges, so that it is read as part of the letter. -->
+      <path id="leg" d="M206 330H422L752 0H384Z" />
+      <path id="asphalt" d="M240 330H392L704 0H428Z" />
+      <path id="line" d="M311 330L337 330L414 228L396 228ZM421 196L440 196L517 104L494 104ZM517 72L541 72L602 0H571Z" />
+      <path id="r" d="M44 0V735H376Q462 735 524 706Q586 678 619 627Q652 576 652 507Q652 439 619 388Q586 337 524 309Q462 280 376 280H206V0ZM206 411H368Q426 411 457 437Q488 463 488 507Q488 552 457 578Q426 604 368 604H206Z" fill-rule="evenodd" />
+    </g>
+    <ellipse cx="664" cy="846" rx="66" ry="10" fill="#000" opacity="0.45" filter="url(#soft)" />
+    <image id="rider" href="rider.webp" x="536" y="468" width="256" height="386" preserveAspectRatio="xMidYMax meet" />
+  </svg>
+  <script>
+    const mode = location.search.slice(1) || 'light',
+      c = {
+        light: { sky: ['#2e6cab', '#a3cbe6'], road: ['#5b5e61', '#3b3d40'], r: '#ffffff', edge: '#ffffff' },
+        dark: { sky: ['#0a1a2b', '#1f4b70'], road: ['#4b4f53', '#2c2f32'], r: '#f2f5f7', edge: '#dfe5e9' },
+        tinted: { sky: ['#000000', '#1a1a1a'], road: ['#4a4a4a', '#2e2e2e'], r: '#f0f0f0', edge: '#d0d0d0' },
+      }[mode],
+      $ = (q) => [...document.querySelectorAll(q)];
+    document.body.className = mode;
+    $('#sky stop').forEach((s, i) => s.setAttribute('stop-color', c.sky[i]));
+    $('#road stop').forEach((s, i) => s.setAttribute('stop-color', c.road[1 - i]));
+    $('#asphalt')[0].setAttribute('fill', 'url(#road)');
+    $('#r, #leg').forEach((e) => e.setAttribute('fill', c.r));
+    $('#line')[0].setAttribute('fill', c.edge);
+  </script>
+</body>

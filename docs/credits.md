@@ -22,6 +22,10 @@ Downloaded by the generator on your computer. The routes you create derive from 
 
 The shop interiors (`backgrounds.webp`) were generated with an AI image model.
 
+## App icon
+
+`app/tools/icon/`: the letter is the R of [Instrument Sans](https://github.com/Instrument/instrument-sans), by the Instrument Sans Project Authors, [SIL OFL 1.1](https://openfontlicense.org), with its leg turned into a road. The rider was generated with an AI image model.
+
 ## Rider
 
 `app/src/valley/rider.json` and `riderLight.json`: the body comes from the base mesh, shape targets and bone weights of [MakeHuman](https://github.com/makehumancommunity/makehuman), by Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman team, [CC0 1.0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md). Changes: made leaner, posed on the bike, simplified and dressed; clothes, helmet, glasses and shoes are drawn by code (`app/tools/rider.py`).
