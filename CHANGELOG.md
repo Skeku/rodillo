@@ -1,0 +1,53 @@
+# Changelog
+
+What changed for whoever rides or builds with Rodillo, newest first. Everything else is in the [commits](https://github.com/Skeku/rodillo/commits/main).
+
+Rodillo is in **alpha**: there are no numbered releases yet, so entries go by date. Anything may change without notice, including the format of `.route` files. When something here comes from another person, it is credited in the entry and in [docs/credits.md](docs/credits.md).
+
+## 2027-01-01
+
+### Changed
+
+- README: it says from the start that this is an alpha, which maps have to be downloaded by hand and whose work it is built on.
+
+### Known issues
+
+- Reading the laser sheets that place walls and guardrails fails. They are optional: without them, routes are built with the usual rules. A fix is proposed in [#1](https://github.com/Skeku/rodillo/pull/1) by [Nils Czernig](https://github.com/nilzzzzzz).
+
+## 2026-12-31
+
+### Added
+
+- `create --reverse`: the same route in the opposite direction.
+- The rider has a real body, based on the open [MakeHuman](https://github.com/makehumancommunity/makehuman) mesh (CC0), and changes posture with speed.
+- A modern road bike, with disc brakes and a visible drivetrain.
+- A way back to the previous block of a workout.
+
+### Changed
+
+- River water flows downstream and narrow rivers follow the ground.
+- New light, as if it had just rained.
+- `install-ipad.sh` renews the free signature when it has less than 5 days left.
+
+### Fixed
+
+- The data size setting works again.
+
+## 2026-12-30
+
+### Added
+
+- Comet Trail: a circuit that floats in space.
+
+### Changed
+
+- Rock on steep slopes; cleaner sky, haze and rivers.
+
+## 2026-12-29
+
+First public version.
+
+### Changed
+
+- The rear radar beeps only for whoever is about to pass you.
+- Bridges cast their shadow.

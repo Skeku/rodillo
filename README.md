@@ -4,17 +4,19 @@
 
 An iPad app that works offline, with no account and no subscription. In English and Spanish.
 
+> **Alpha.** This is a personal project, shared so that you can build your own: you generate your routes, install the app yourself and change what you need. It is not a product or a service. It has bugs, it changes often and it comes without support or guarantees. See [what changed](CHANGELOG.md), [its limits](#limits) and [whose work it is built on](#built-on-the-work-of-others).
+
 <img src="docs/media/hero.webp" alt="Six scenes from the app: riding a bridge over an estuary, a village street, a climb, an interval workout, a car overtaking and the drone view" width="100%">
 
-**[Ride the demo in your browser](https://rodillo-demo.netlify.app)**: one click, with a simulated trainer.
+**[See the 3D demo in your browser](https://rodillo-demo.netlify.app)**: one click, with a simulated trainer. The rider moves on its own, you look around.
 
 [Run it on your computer](#try-it-in-two-minutes) · [How it works](#how-it-works) · [Use your own rides](#use-your-own-rides) · [Architecture](docs/architecture.md)
 
 ## What makes it different
 
-- **The roads are yours.** Not a fantasy island or a fixed catalogue: any road in Spain you have a FIT or GPX file for.
-- **It repeats your real effort.** ERG mode asks for the watts you held outdoors, stretch by stretch. You can turn it up or down.
-- **The place is real too.** Terrain from the national elevation model, buildings from the land registry with the color of their facades, trees by species, guardrails measured by laser, shop names where the shops are.
+- **The roads are yours.** Not a fantasy island or a fixed catalogue: roads in Spain you have a FIT or GPX file for, with [a few limits](#limits).
+- **It repeats your real effort.** If the file has power, ERG mode asks for the watts you held outdoors, stretch by stretch. You can turn it up or down.
+- **The place is real too.** Terrain from the national elevation model, buildings from the land registry, shop names where the shops are. With some [optional extra steps](#use-your-own-rides), the real color of the facades and the species of each wood. Facades, individual trees and details are approximations.
 - **It is all on your device.** The app makes no network requests. No accounts, no servers, no analytics.
 
 ## Features
@@ -69,7 +71,7 @@ uv run --project generator generator/route.py create data/rides/my-ride.fit --na
 uv run --project generator generator/route.py create data/rides/my-ride.fit --reverse --name "My ride, the other way"  # optional
 ```
 
-The `.route` file appears in `data/routes/`. Bring it into the app with the **+** button. Optionally, [give the houses their real colors](docs/facades.md).
+The `.route` file appears in `data/routes/`. Bring it into the app with the **+** button. Two optional extras: [give the houses their real colors](docs/facades.md), and download the [Forest Map](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe.html) of your region by hand into `data/cache/mfe/`, so that each wood has its own species.
 
 **On an iPad** you need a Mac with Xcode. Copy `app/ios/App/local.example.xcconfig` to `local.xcconfig`, fill in your team and device, and run:
 
@@ -83,6 +85,7 @@ It installs the app with every route in `data/routes/`. With a free Apple accoun
 
 - The generator relies on Spanish public data (IGN/CNIG, Catastro, MITECO), so routes can only be generated in Spain, and not in Navarre or the Basque Country, which keep their own cadastre. OpenStreetMap covers the rest. Adding another country means writing its sources in `generator/generator/sources.py` and `cadastre.py`.
 - Tested with one trainer (Wahoo KICKR CORE) and one iPad (iPad Pro 11, M1). Other FTMS trainers should work, but nobody has checked.
+- Walls and guardrails can be read from IGN laser sheets, downloaded by hand into `data/cache/lidar3/`, but [that step is broken right now](CHANGELOG.md).
 
 ## Structure
 
@@ -115,6 +118,16 @@ With routes in `app/public/routes/`, the app tests also check every chunk of the
 ## Safety
 
 The app controls the resistance of a trainer. Targets are capped at 400 W and 16 % (700 W in workouts), it eases off when cadence collapses and releases the trainer when you leave. It is still hobby software: be ready to stop, and use it at your own risk.
+
+## Built on the work of others
+
+- **Maps:** IGN/CNIG, Dirección General del Catastro, the Spanish Ministry for the Ecological Transition (MITECO), OpenStreetMap contributors and Overture Maps Foundation.
+- **Cars:** models by Daniel Zhabotinsky, Atlas, ziomek.jakub, Tomaso, Comrade1280 and Max (CC BY 4.0), modified.
+- **Rider's body:** the MakeHuman team (CC0), modified.
+- **Sounds and textures:** Joseph Sardin, Axeline T. and DenisChardonnet on BigSoundBank, and Poly Haven (CC0).
+- **Code:** Three.js, Capacitor, its Bluetooth plugin and the Python libraries of the generator.
+
+Every link, license and change is in [docs/credits.md](docs/credits.md). If your work is here and something is wrong or missing, please open an issue.
 
 ## License
 
