@@ -15,6 +15,7 @@ Rodillo is in **alpha**: there are no numbered releases yet, so entries go by da
 ### Changed
 
 - Real gradient is felt sooner: short climbs reach the trainer almost as steep as they are, instead of smoothed over their surroundings. Routes created before need `route.py slopes data/routes/*.route`.
+- The four ways to ride fit on one line (Your Ride, Watts, Gradient, Workout) and their explanations are shorter.
 - README: it says from the start that this is an alpha, which maps have to be downloaded by hand and whose work it is built on.
 
 ### Fixed
