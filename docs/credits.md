@@ -12,6 +12,8 @@ Downloaded by the generator on your computer. The routes you create derive from 
 | Buildings and facade photos | Dirección General del Catastro | Free to use crediting the author |
 | Forest map (MFE25) | Ministerio para la Transición Ecológica y el Reto Demográfico | Free to use crediting the author |
 | Roads, railways, rivers and everything else | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, also through [Geofabrik](https://download.geofabrik.de) | ODbL 1.0 |
+| Terrain outside Spain | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) by Mapzen, on AWS. In Europe, produced using Copernicus data and information funded by the European Union (EU-DEM); elsewhere, SRTM and GMTED2010 courtesy of the U.S. Geological Survey. [Full list by country](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) | Each source has its own, all with attribution |
+| Land cover outside Spain | © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [10.5281/zenodo.7254221](https://doi.org/10.5281/zenodo.7254221) | CC BY 4.0 |
 | Shops and bars missing in OpenStreetMap | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) | CDLA Permissive 2.0, Apache 2.0 and CC0 1.0 |
 
 ## Textures
@@ -45,6 +47,10 @@ The shop interiors (`backgrounds.webp`) were generated with an AI image model.
 | `van` | [Mercedes Benz Sprinter 2006](https://sketchfab.com/3d-models/f69de1315bb049c8946d57f6006acd73) | Max (Max-5532) |
 
 Some models show the badge of their maker. The names and logos belong to their owners, who have nothing to do with this project.
+
+## Ideas
+
+- [REZVIVO](https://github.com/thpg/rezvivo), by thpg, draws roads anywhere in the world from OpenStreetMap and global terrain. Reading about it encouraged us to leave Spain and to let the recorded altitude rule on the road. None of its code or assets is used here.
 
 ## Code
 

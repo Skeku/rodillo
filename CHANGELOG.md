@@ -8,6 +8,7 @@ Rodillo is in **alpha**: there are no numbered releases yet, so entries go by da
 
 ### Added
 
+- **Routes outside Spain**, with approximate scenery: global terrain, land cover and OpenStreetMap houses instead of aerial photo, laser and land registry. Used by itself far from Spain; for Portugal or the south of France, add `--world`. An idea encouraged by [REZVIVO](https://github.com/thpg/rezvivo); no code of theirs is used.
 - `route.py slopes`: recomputes the gradient of routes already created, without downloading anything.
 - The app reads how many watts the trainer can hold and never asks for more.
 
@@ -16,9 +17,9 @@ Rodillo is in **alpha**: there are no numbered releases yet, so entries go by da
 - Real gradient is felt sooner: short climbs reach the trainer almost as steep as they are, instead of smoothed over their surroundings. Routes created before need `route.py slopes data/routes/*.route`.
 - README: it says from the start that this is an alpha, which maps have to be downloaded by hand and whose work it is built on.
 
-### Known issues
+### Fixed
 
-- Reading the laser sheets that place walls and guardrails fails. They are optional: without them, routes are built with the usual rules. A fix is proposed in [#1](https://github.com/Skeku/rodillo/pull/1) by [Nils Czernig](https://github.com/nilzzzzzz).
+- Houses, street doors and laser sheets of the Balearic Islands and the east of Spain, which come in another UTM zone, and the reading of every laser sheet, which failed. By [Nils Czernig](https://github.com/nilzzzzzz) in [#1](https://github.com/Skeku/rodillo/pull/1).
 
 ## 2026-12-31
 

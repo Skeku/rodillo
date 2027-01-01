@@ -10,6 +10,10 @@
 4. `terrain.py`, `asphalt.py`, `edges.py`, `railway.py`, `buildings.py`, `cadastre.py`, `facades.py`, `street.py`, `street_furniture.py` and `species.py` each build a layer.
 5. `package.py` cuts everything into 500 m chunks and `container.py` writes the `.route` file.
 
+### Outside Spain
+
+`world.py` takes the place of the Spanish sources when the ride is out of their reach, or with `--world`. The relief comes from Terrain Tiles on AWS (about 30 m in Europe) and what covers the ground from ESA WorldCover (10 m), which also gives a made-up color photo. Houses only have what OpenStreetMap says, and trees follow height and latitude. If the ride recorded altitude, the ground near the road moves to it (`follow_ride`). Everything is in the UTM zone of the ride: `Box` carries its `crs`.
+
 ### The `.route` file
 
 `ROUTE\n`, the length of the index (uint32, little endian), a JSON index with `[offset, length, crc32]` for each part, and the parts one after another.
