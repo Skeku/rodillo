@@ -993,6 +993,7 @@ def mount(
         "id": id,
         "name": name,
         "attribution": layers.get("attribution", ATTRIBUTION),
+        **({"approximate": True} if layers.get("approximate") else {}),
         "extent": round(road_trace.extent, 1),
         "climbGain": round(climb(centerline3d[:, 2])),
         "frame": {"width": A, "high": H, "side": SIDE},

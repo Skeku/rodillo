@@ -1,7 +1,8 @@
 """Sources for anywhere outside Spain. The road is the ridden one; the scenery, approximate: no aerial photo, laser or land registry.
 
 Relief: Terrain Tiles on AWS (in Europe, mostly the 30 m EU-DEM). What covers the ground: ESA WorldCover, 10 m (CC BY 4.0).
-Houses, roads and water still come from OpenStreetMap. Only rectangles rounded to kilometers are sent, never the track.
+Houses, roads and water still come from OpenStreetMap. It is a default so that any ride works, not a portrait of the place: for that, the
+maps of each country are needed (docs/add-your-country.md). Only rectangles rounded to kilometers are sent, never the track.
 """
 
 import io
@@ -16,14 +17,14 @@ from . import sources
 from .profile import _smooth
 from .sources import Box
 from .species import BEECH, BIRCH, LAUREL, OAK, PINE, RIPARIAN
-from .terrain import MEADOW, SCRUB, WATER, WOODLAND
+from .terrain import BUILT_UP, MEADOW, ROADWAY, SCRUB, WATER, WOODLAND
 
 ATTRIBUTION = (
     "© OpenStreetMap contributors (ODbL) · Terrain Tiles: Mapzen, produced using Copernicus data and information funded by the European Union"
     " (EU-DEM), SRTM and GMTED2010 courtesy of the U.S. Geological Survey, and others · © ESA WorldCover project / Contains modified"
     " Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0) · Overture Maps Foundation"
 )
-NOTICE = "Outside Spain the scenery is approximate: there is no aerial photo, laser or land registry to copy it from"
+NOTICE = "Outside Spain the scenery is approximate: to look like the real place it needs the maps of that country (docs/add-your-country.md)"
 TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 ZOOM, TILE = 13, 256
 COVER = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{}_Map.tif"
@@ -121,6 +122,25 @@ def follow_ride(z, step, p, alt, solid, reach=150.0, drift=3000.0, even=150.0):
         w = 1 / (e + 5)
         t = np.clip(1 - e[:, 0] / reach, 0, 1)
         r[f, k] += ((dif[i] * w).sum(1) / w.sum(1) * t * t * (3 - 2 * t)).astype(z.dtype)
+    return r
+
+
+def calm_slopes(z, step, cover, cover_step, corner, clear=5.0, times=12):
+    """Cutting a road into a 30 m hillside leaves teeth on the bank, between rock and grass. Steep ground away from roads, houses and water
+    is relaxed until it is one slope. `corner`: row and column of `z` where `cover` starts."""
+    n = round(step / cover_step)
+    h, w = (v // n for v in cover.shape)
+    firm = ndi.distance_transform_edt(~np.isin(cover, (ROADWAY, BUILT_UP, WATER))) * cover_step < clear
+    r = z.copy()
+    at = (slice(corner[0], corner[0] + h), slice(corner[1], corner[1] + w))
+    q = r[at]
+    steep = ndi.maximum_filter(np.hypot(*np.gradient(q, step)) > 0.45, 5)
+    # Each node is the corner of four groups of cells: with one of them firm, it stays.
+    firm = ndi.maximum_filter(firm[: h * n, : w * n].reshape(h, n, w, n).any((1, 3)), 2)
+    loose = steep & ~firm
+    loose[[0, 1, -2, -1]] = loose[:, [0, 1, -2, -1]] = False
+    for _ in range(times):
+        q[loose] = ndi.uniform_filter(q, 3, mode="nearest")[loose]
     return r
 
 

@@ -214,6 +214,7 @@ export const screens = {
     ghostWind: 'A rough comparison: there was wind outdoors.',
     connectToStart: 'Connect the trainer to start',
     card: '{km} km, {m} m of climbing',
+    approximate: 'Approximate scenery',
     cardSections: ', {n} power sections',
     // settings
     ftpDetail: 'Sets your power zones',
@@ -502,6 +503,7 @@ export const screens = {
     ghostWind: 'Comparación orientativa: en la calle había viento.',
     connectToStart: 'Conecta el rodillo para empezar',
     card: '{km} km, {m} m de subida',
+    approximate: 'Paisaje aproximado',
     cardSections: ', {n} tramos de vatios',
     // settings
     ftpDetail: 'Marca tus zonas de potencia',

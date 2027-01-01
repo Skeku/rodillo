@@ -29,6 +29,8 @@ export type Meta = {
   /** Meters where the center line is solid. Without them, an old route. */ solidLines?: [start: number, until: number][];
   ride: { date: string; ftp: number | null; maxHeartRate: number | null; weight: number | null };
   world?: SpaceMeta;
+  /** Made with maps of anywhere, without those of its country (`generator/generator/world.py`): it is a likeness, and the app says so. */
+  approximate?: boolean;
 };
 /** `centerline`: x, y, z, trainer slope (%) and roadway width, every `step` meters. `real`: seconds and watts every 10 m. */
 export type Route = Meta & {

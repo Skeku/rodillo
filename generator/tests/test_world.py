@@ -7,7 +7,7 @@ import pytest
 
 from generator import world as W
 from generator import sources as F
-from generator.terrain import MEADOW, WATER, WOODLAND
+from generator.terrain import MEADOW, ROADWAY, WATER, WOODLAND
 
 ALPS = [(6.03, 45.05), (6.07, 45.09)]
 
@@ -94,3 +94,15 @@ def test_trees_change_with_height_and_latitude():
     g, mixes = W.forests(np.array([[0.0, 900.0, 2000.0]]), 46)
     assert [mixes[i - 1] for i in g[0]] == W.MIXES[1:]
     assert W.forests(np.array([[50.0]]), 40)[0][0, 0] == 1 and W.forests(np.array([[50.0]]), 68)[0][0, 0] == 4
+
+
+def test_teeth_on_a_bank_are_relaxed_and_the_road_is_not_touched():
+    k = np.arange(60) * 5.0
+    z = np.tile(0.6 * k, (60, 1)).astype("float32")
+    z[::2, 30:40] += 4  # teeth
+    cover = np.full((80, 80), MEADOW, "uint8")
+    cover[:, 20:24] = ROADWAY
+    r = W.calm_slopes(z, 5.0, cover, 2.5, (10, 10))
+    tooth = lambda z: np.abs(np.diff(z[20:40, 32:38], axis=0)).max()
+    assert tooth(z) > 3.9 and tooth(r) < 0.5
+    assert np.array_equal(r[:, :23], z[:, :23]) and np.array_equal(r[:10], z[:10])

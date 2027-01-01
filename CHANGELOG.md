@@ -8,7 +8,7 @@ Rodillo is in **alpha**: there are no numbered releases yet, so entries go by da
 
 ### Added
 
-- **Routes outside Spain**, with approximate scenery: global terrain, land cover and OpenStreetMap houses instead of aerial photo, laser and land registry. Used by itself far from Spain; for Portugal or the south of France, add `--world`. An idea encouraged by [REZVIVO](https://github.com/thpg/rezvivo); no code of theirs is used.
+- **Routes outside Spain**, with approximate scenery: global terrain, land cover and OpenStreetMap houses instead of aerial photo, laser and land registry. Used by itself far from Spain; for Portugal or the south of France, add `--world`. The app marks them as approximate, and [a guide](docs/add-your-country.md) tells how to add the maps of a country. An idea encouraged by [REZVIVO](https://github.com/thpg/rezvivo); no code of theirs is used.
 - `route.py slopes`: recomputes the gradient of routes already created, without downloading anything.
 - The app reads how many watts the trainer can hold and never asks for more.
 

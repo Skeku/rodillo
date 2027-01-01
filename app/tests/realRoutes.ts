@@ -6,3 +6,7 @@ const inSpace = (f: string) => new TextDecoder().decode(readFileSync(new URL(f, 
 /** Whatever is in public/routes/ on this Mac: roads on Earth, with their ride and their chunks, and circuits in space, which have neither. */
 export const spaceRoutes = all.filter(inSpace),
   earthRoutes = all.filter((f) => !spaceRoutes.includes(f));
+/** Those made from a ride with power: a GPX without watts has nothing to compare with. */
+export const poweredRoutes = earthRoutes.filter((f) =>
+  new TextDecoder().decode(readFileSync(new URL(f, folder)).subarray(0, 60_000)).includes('"real.f32"'),
+);

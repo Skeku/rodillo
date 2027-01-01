@@ -231,6 +231,9 @@ def create(
         ],
         [local(p) for p in water.islets()],
     )
+    if world:
+        f, k = (round((a - b) / package.Z_STEP) for a, b in ((near.y0, frame.y0), (near.x0, frame.x0)))
+        z = abroad.calm_slopes(z, package.Z_STEP, cover_grid, package.COVER_STEP, (f, k))
     progress("Tree cover height")
     canopy = None
     try:
@@ -331,7 +334,7 @@ def create(
             forest=forest,
             laser=laser,
             far_photo=abroad.far_photo(frame) if world else sources.far_orthophoto(frame),
-            **({"attribution": abroad.ATTRIBUTION} if world else {}),
+            **({"attribution": abroad.ATTRIBUTION, "approximate": True} if world else {}),
             near=near,
             streets=streets,
         ),
