@@ -1,7 +1,7 @@
 export const screens = {
   en: {
     attribution:
-      '© OpenStreetMap contributors (ODbL) · © IGN/CNIG (CC BY 4.0) · © Dirección General del Catastro · © Ministerio para la Transición Ecológica y el Reto Demográfico',
+      '© OpenStreetMap contributors (ODbL) · © IGN/CNIG (CC BY 4.0) · © Dirección General del Catastro · © Ministerio para la Transición Ecológica y el Reto Demográfico · Outside Spain: Mapzen Terrain Tiles (EU-DEM, Copernicus; SRTM, USGS) and ESA WorldCover (CC BY 4.0)',
     testTrainer: 'Test the Trainer',
     importRoute: 'Import Route',
     stopTestTitle: 'Stop the test?',
@@ -214,6 +214,7 @@ export const screens = {
     ghostWind: 'A rough comparison: there was wind outdoors.',
     connectToStart: 'Connect the trainer to start',
     card: '{km} km, {m} m of climbing',
+    approximate: 'Approximate scenery',
     cardSections: ', {n} power sections',
     // settings
     ftpDetail: 'Sets your power zones',
@@ -289,7 +290,7 @@ export const screens = {
   },
   es: {
     attribution:
-      '© colaboradores de OpenStreetMap (ODbL) · © IGN/CNIG (CC BY 4.0) · © Dirección General del Catastro · © Ministerio para la Transición Ecológica y el Reto Demográfico',
+      '© colaboradores de OpenStreetMap (ODbL) · © IGN/CNIG (CC BY 4.0) · © Dirección General del Catastro · © Ministerio para la Transición Ecológica y el Reto Demográfico · Fuera de España: Mapzen Terrain Tiles (EU-DEM, Copernicus; SRTM, USGS) y ESA WorldCover (CC BY 4.0)',
     testTrainer: 'Probar el rodillo',
     importRoute: 'Importar ruta',
     stopTestTitle: '¿Parar la prueba?',
@@ -502,6 +503,7 @@ export const screens = {
     ghostWind: 'Comparación orientativa: en la calle había viento.',
     connectToStart: 'Conecta el rodillo para empezar',
     card: '{km} km, {m} m de subida',
+    approximate: 'Paisaje aproximado',
     cardSections: ', {n} tramos de vatios',
     // settings
     ftpDetail: 'Marca tus zonas de potencia',

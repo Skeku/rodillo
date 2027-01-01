@@ -78,12 +78,13 @@ class NoData(Exception):
 
 @dataclass(frozen=True)
 class Box:
-    """EPSG:25830, in meters."""
+    """In meters, in the UTM zone of `crs`: EPSG:25830 in Spain."""
 
     x0: float
     y0: float
     x1: float
     y1: float
+    crs: int = 25830
 
     @property
     def width(self):
@@ -101,13 +102,11 @@ class Box:
         """All those in the rectangle, including those the route does not pass through: requesting only those would draw the track."""
         for y in np.arange(self.y0, self.y1, side):
             for x in np.arange(self.x0, self.x1, side):
-                yield Box(float(x), float(y), float(min(x + side, self.x1)), float(min(y + side, self.y1)))
+                yield Box(float(x), float(y), float(min(x + side, self.x1)), float(min(y + side, self.y1)), self.crs)
 
 
-def to_utm(lonlat):
-    from pyproj import Transformer
-
-    return np.stack(Transformer.from_crs(4326, 25830, always_xy=True).transform(*np.asarray(lonlat).T), 1)
+def to_utm(lonlat, crs: int = 25830):
+    return np.stack(_transformer(4326, crs).transform(*np.asarray(lonlat).T), 1)
 
 
 @cache
@@ -123,14 +122,19 @@ def change_crs(p, source: int, target: int) -> np.ndarray:
     return p if source == target else np.stack(_transformer(source, target).transform(*p[:, :2].T), 1)
 
 
-def rectangle_area(lonlat, margin: float) -> Box:
+def in_ign_maps(lonlat) -> bool:
+    """A rectangle: Portugal and the south of France are inside, but the IGN has nothing there."""
     lon, lat = np.asarray(lonlat).T
-    if lon.min() < -9.6 or lon.max() > 4.6 or lat.min() < 35.7 or lat.max() > 44:
+    return bool(lon.min() >= -9.6 and lon.max() <= 4.6 and lat.min() >= 35.7 and lat.max() <= 44)
+
+
+def rectangle_area(lonlat, margin: float, crs: int = 25830) -> Box:
+    if crs == 25830 and not in_ign_maps(lonlat):
         raise NoData("This area is not in the IGN maps")
-    p = to_utm(lonlat)
+    p = to_utm(lonlat, crs)
     a, b = p.min(0) - margin, p.max(0) + margin
     km = 1000
-    return Box(*(math.floor(v / km) * km for v in a), *(math.ceil(v / km) * km for v in b))
+    return Box(*(math.floor(v / km) * km for v in a), *(math.ceil(v / km) * km for v in b), crs)
 
 
 # ---------- network ----------
@@ -237,7 +241,8 @@ def _relief_cell(c: Box, step):
 
 def businesses(bounds: Box) -> list[dict]:
     """Overture Maps bars and shops in the rectangle: name, class, location and confidence. Downloaded once and saved."""
-    f = CACHE / f"{_cache_key('overture', [bounds.x0, bounds.y0, bounds.x1, bounds.y1], None)}.businesses.json"
+    corners = [bounds.x0, bounds.y0, bounds.x1, bounds.y1]
+    f = CACHE / f"{_cache_key('overture', corners, None if bounds.crs == 25830 else bounds.crs)}.businesses.json"
     if f.exists():
         return json.loads(f.read_text())
 
@@ -247,7 +252,7 @@ def businesses(bounds: Box) -> list[dict]:
 
         r = _request("https://overturemaps-us-west-2.s3.amazonaws.com/", {"list-type": "2", "prefix": "release/", "delimiter": "/"}, None)
         version = sorted(re.findall(r"<Prefix>release/([^/<]+)/</Prefix>", r.text))[-1]
-        lon, lat = Transformer.from_crs(25830, 4326, always_xy=True).transform(
+        lon, lat = Transformer.from_crs(bounds.crs, 4326, always_xy=True).transform(
             [bounds.x0, bounds.x1, bounds.x0, bounds.x1], [bounds.y0, bounds.y0, bounds.y1, bounds.y1]
         )
         c = duckdb.connect()
@@ -360,7 +365,7 @@ def lidar(bounds: Box) -> np.ndarray:
 def _overpass_query(c: Box, parse_filters=FILTERS):
     from pyproj import Transformer
 
-    lon, lat = Transformer.from_crs(25830, 4326, always_xy=True).transform([c.x0, c.x1, c.x0, c.x1], [c.y0, c.y0, c.y1, c.y1])
+    lon, lat = Transformer.from_crs(c.crs, 4326, always_xy=True).transform([c.x0, c.x1, c.x0, c.x1], [c.y0, c.y0, c.y1, c.y1])
     q = f"{min(lat):.4f},{min(lon):.4f},{max(lat):.4f},{max(lon):.4f}"
     return f"[out:json][timeout:90];({''.join(f'{f}({q});' for f in parse_filters)});out body geom;"
 

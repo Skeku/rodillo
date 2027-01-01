@@ -280,7 +280,7 @@ export class World {
     this.materials = createMaterials(this.pane, this.shared, textures, reflection);
     this.vegetation = createVegetation(this.shared, textures, renderer);
     this.always = sampleSigns(this.shared);
-    this.cars = new Cars(models, this.shared, reflection);
+    this.cars = new Cars(models, this.shared, reflection, route.approximate);
     this.group.name = 'world';
     scene.add(this.group, this.vegetation.group, this.cars.group);
     const n = route.centerline.length / 5,

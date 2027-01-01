@@ -439,7 +439,7 @@ export const mountSetup: Mount = (root, goBack, goTo) => {
       keepGoing = u && u.m > 200 && u.m < route.extent - 200 ? Math.floor(u.m) : 0;
       $('h1').textContent = route.name;
       $('.card').textContent =
-        `${tx('screens.card', { km: one(route.extent / 1000), m: whole(route.climbGain) })}${route.segments ? tx('screens.cardSections', { n: route.segments.length }) : ''}`;
+        `${tx('screens.card', { km: one(route.extent / 1000), m: whole(route.climbGain) })}${route.segments ? tx('screens.cardSections', { n: route.segments.length }) : ''}${route.approximate ? ` · ${tx('screens.approximate')}` : ''}`;
       values();
       const photo = await coverImage(read);
       if (photo && alive) {

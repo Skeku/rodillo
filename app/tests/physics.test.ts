@@ -8,7 +8,7 @@ import { advanceBy, calibrate, durationText, actualWatts, type Body } from '../s
 import { openIndex, takeOut } from '../src/route/container';
 import { mountRoute, type Meta } from '../src/route/route';
 import { route } from './madeUp';
-import { earthRoutes, folder } from './realRoutes';
+import { poweredRoutes, folder } from './realRoutes';
 
 const C: Body = { mass: 80, dragArea: 0.32 },
   behindOf = (s: number, w: number, p: number, v = 0, dt = 0.033) => {
@@ -60,7 +60,7 @@ test('calibrating recovers the resistance the route was built with', () => {
   expect(calibrate(r, 80)).toEqual({ dragArea: 0.7, limit: true });
   expect(calibrate({ ...r, real: null }, 80)).toEqual({ dragArea: 0.32, limit: false });
 });
-const routes = earthRoutes;
+const routes = poweredRoutes;
 describe.skipIf(!routes.length).each(routes.length ? routes : ['none'])('real route %s', (fileName) => {
   test("with the ride's watts it takes as long as it did on the road", async () => {
     const f = new Blob([readFileSync(new URL(fileName, folder))]),

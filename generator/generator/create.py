@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
 
 from . import (
     asphalt,
@@ -21,6 +22,7 @@ from . import (
     package,
     profile,
     terrain,
+    world as abroad,
 )
 from .targets import split
 from .ride import read, remove, only, reverse
@@ -30,8 +32,10 @@ ROUTES = sources.ROOT / "data" / "routes"
 NEAR_MARGIN, FAR_MARGIN = 1500, 4000
 
 
-def zones(s):
-    return sources.rectangle_area(s.lonlat, NEAR_MARGIN), sources.rectangle_area(s.lonlat, FAR_MARGIN)
+def zones(s, world=False):
+    """(where there is detail, all that is seen). `world`: with the maps of anywhere, in the UTM zone of the ride."""
+    crs = abroad.zone(s.lonlat) if world else 25830
+    return sources.rectangle_area(s.lonlat, NEAR_MARGIN, crs), sources.rectangle_area(s.lonlat, FAR_MARGIN, crs)
 
 
 def cuts(id, new_cuts=None, destination: Path = ROUTES) -> list:
@@ -72,14 +76,17 @@ def ridden_track(file: Path, trim=300, destination: Path = ROUTES, removal=None,
     return id, s
 
 
-def create(file: Path, trim=300, name="", progress=print, destination: Path = ROUTES, removal=None, between=None, reversed=False) -> dict:
+def create(
+    file: Path, trim=300, name="", progress=print, destination: Path = ROUTES, removal=None, between=None, reversed=False, world=False
+) -> dict:
     file = Path(file)
     progress("Reading the ride")
     id, s = ridden_track(file, trim, destination, removal, between, reversed)
     segments = split(s) if s.watts is not None else None
-    near, frame = zones(s)
+    world = world or not sources.in_ign_maps(s.lonlat)
+    near, frame = zones(s, world)
     o = np.array([frame.x0, frame.y0])
-    to_meters = lambda g: sources.to_utm([(q["lon"], q["lat"]) for q in g]) - o
+    to_meters = lambda g: sources.to_utm([(q["lon"], q["lat"]) for q in g], near.crs) - o
 
     progress("Road map")
     osm_elements = sources.osm(near, lambda i, n: progress(f"Road map, {i + 1} of {n}"))
@@ -90,12 +97,22 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
     )  # if it does not respond, the grass stays
     progress("Fitting the journey to the road")
     t = adjust(s, osm_elements, to_meters)
+    if world:
+        t.notices.append(abroad.NOTICE)
     if gaps:
         t.notices.append(
             f"Street lamps, road signs and poles are missing in {len(gaps)} areas: OpenStreetMap did not respond. Create the route again later"
         )
     progress("Relief")
-    z = sources.relief(frame, package.Z_STEP)
+    if world:
+        p = sources.to_utm(s.lonlat, near.crs) - o
+        on = t.axis_type[cKDTree(t.centerline).query(p)[1]]
+        solid = np.array([k < 0 or not (t.edges[k].bridge or t.edges[k].tunnel) for k in on])
+        z = abroad.follow_ride(abroad.relief(frame, package.Z_STEP), package.Z_STEP, p, s.alt, solid)
+        if s.alt is None:
+            t.notices.append("The ride has no altitude: its gradient comes from a 30 m terrain model and is less accurate")
+    else:
+        z = sources.relief(frame, package.Z_STEP)
     cars = [a for a in t.others if a.kind.removesuffix("_link") in package.CAR_HIGHWAYS]
     elevations = profile.edge_elevations(z, package.Z_STEP, t, cars)
     y = profile.profile(z, package.Z_STEP, t, elevations)
@@ -124,9 +141,9 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
     z = terrain.embankment(terrain.settle(z, package.Z_STEP, ground), package.Z_STEP, streets, ground)
     z = terrain.clear_up(z, package.Z_STEP, ground)
 
-    progress("Catastro houses")
+    progress("Houses")
     try:
-        portions = cadastre.buildings(near, lambda n: progress(f"Catastro houses, {n}"))
+        portions = [] if world else cadastre.buildings(near, lambda n: progress(f"Catastro houses, {n}"))
     except sources.NoData as e:
         portions = []
         t.notices.append(f"{e}. Houses come from OpenStreetMap only")
@@ -134,7 +151,8 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
 
     try:
         progress("Building heights")
-        buildings.measure(houses, sources.house_heights(near), (near.x0 - frame.x0, near.y0 - frame.y0))
+        if not world:
+            buildings.measure(houses, sources.house_heights(near), (near.x0 - frame.x0, near.y0 - frame.y0))
     except sources.NoData as e:
         t.notices.append(f"{e}. Heights come from the Catastro floor counts")
 
@@ -163,15 +181,20 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
             z, package.Z_STEP, asphalt.Surface([(p[:, :2], p[:, 2], w) for p, w in bridge_decks], ridden=len(bridge_decks)), 0.6
         )
 
-    progress("Orthophoto")
-    photo = sources.orthophoto(near)
-    buildings.roofs(houses, photo, (near.x0 - frame.x0, near.y0 - frame.y0))
-    facades.apply_to(houses)
-    progress("LiDAR map")
-    li = sources.lidar(near)
-    progress("Meadows and woodland")
-    cover_grid = terrain.land_cover(photo, li, package.COVER_STEP)
-    del li
+    if world:
+        progress("Land cover map")
+        cover_grid, photo_half = abroad.ground(near, package.COVER_STEP)
+    else:
+        progress("Orthophoto")
+        photo = sources.orthophoto(near)
+        buildings.roofs(houses, photo, (near.x0 - frame.x0, near.y0 - frame.y0))
+        facades.apply_to(houses)
+        progress("LiDAR map")
+        li = sources.lidar(near)
+        progress("Meadows and woodland")
+        cover_grid = terrain.land_cover(photo, li, package.COVER_STEP)
+        photo_half = photo.reshape(photo.shape[0] // 2, 2, photo.shape[1] // 2, 2, 3).mean((1, 3)).astype("uint8")
+        del li, photo
     local = lambda p: np.asarray(p) - (near.x0 - frame.x0, near.y0 - frame.y0)
     polylines = [(local(a.points), a.width) for a in t.edges + t.others if not a.tunnel] + [
         (local(centerline3d[i:j, :2]), 3.0) for i, j in package.runs_of(t.axis_type < 0)
@@ -208,19 +231,28 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
         ],
         [local(p) for p in water.islets()],
     )
+    if world:
+        f, k = (round((a - b) / package.Z_STEP) for a, b in ((near.y0, frame.y0), (near.x0, frame.x0)))
+        z = abroad.calm_slopes(z, package.Z_STEP, cover_grid, package.COVER_STEP, (f, k))
     progress("Tree cover height")
     canopy = None
     try:
-        v = sources.house_heights(near, layer="mdsn_v025")
-        v[(cover_grid == terrain.ROADWAY) | (cover_grid == terrain.WATER)] = 0
-        canopy = np.clip(np.round(v.reshape(v.shape[0] // 2, 2, v.shape[1] // 2, 2).max((1, 3)) * 4), 0, 255).astype("uint8")
+        if not world:
+            v = sources.house_heights(near, layer="mdsn_v025")
+            v[(cover_grid == terrain.ROADWAY) | (cover_grid == terrain.WATER)] = 0
+            canopy = np.clip(np.round(v.reshape(v.shape[0] // 2, 2, v.shape[1] // 2, 2).max((1, 3)) * 4), 0, 255).astype("uint8")
     except sources.NoData as e:
         t.notices.append(f"{e}. Trees are colored from the photo")
 
     progress("Forest species")
     forest = None
     try:
-        forest = species.forests(near)
+        if world:
+            f, k = (round((a - b) / package.Z_STEP) for a, b in ((near.y0, frame.y0), (near.x0, frame.x0)))
+            high = z0[f : f + round(near.high / package.Z_STEP), k : k + round(near.width / package.Z_STEP)]
+            forest = abroad.forests(high[::2, ::2], float(s.lonlat[:, 1].mean()))
+        else:
+            forest = species.forests(near)
     except sources.NoData as e:
         t.notices.append(f"{e}. Meanwhile, forests use the usual species of a mountain area")
 
@@ -231,7 +263,7 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
             np.concatenate([package.resample_line(q, 3) for q in own_routes]) + o,
             progress=lambda i, n: progress(f"Walls and railings, {i + 1} of {n}"),
         )
-        if own_routes
+        if own_routes and not world
         else (None, [])
     )
     if laser is not None:
@@ -261,8 +293,6 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
         (cover_grid.reshape(nf, 2, nc, 2) == terrain.WOODLAND).mean((1, 3)) * 7 if canopy is None else canopy / 4 * 0.75
     )
     light = terrain.shadow(z, k, canopies)[f0 : f0 + nf, c0 : c0 + nc]
-    photo_half = photo.reshape(photo.shape[0] // 2, 2, photo.shape[1] // 2, 2, 3).mean((1, 3)).astype("uint8")
-    del photo
 
     fc = destination / f"{id}-streets.json"
     progress("Bars and shops")
@@ -273,7 +303,7 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
         t.notices.append(f"{e}. Villages only show the businesses from OpenStreetMap")
     progress("Doorways")
     try:
-        house_doors = [{**q, "p": (q["p"][0] - o[0], q["p"][1] - o[1])} for q in cadastre.doorways(near)]
+        house_doors = [{**q, "p": (q["p"][0] - o[0], q["p"][1] - o[1])} for q in ([] if world else cadastre.doorways(near))]
     except sources.NoData as e:
         house_doors = []
         t.notices.append(f"{e}. Doorways have no number and are placed where they fit")
@@ -303,7 +333,8 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
             canopy=canopy,
             forest=forest,
             laser=laser,
-            far_photo=sources.far_orthophoto(frame),
+            far_photo=abroad.far_photo(frame) if world else sources.far_orthophoto(frame),
+            **({"attribution": abroad.ATTRIBUTION, "approximate": True} if world else {}),
             near=near,
             streets=streets,
         ),
