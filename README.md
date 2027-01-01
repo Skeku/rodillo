@@ -85,7 +85,7 @@ It installs the app with every route in `data/routes/`. With a free Apple accoun
 
 - The generator relies on Spanish public data (IGN/CNIG, Catastro, MITECO), so routes can only be generated in Spain, and not in Navarre or the Basque Country, which keep their own cadastre. OpenStreetMap covers the rest. Adding another country means writing its sources in `generator/generator/sources.py` and `cadastre.py`.
 - Tested with one trainer (Wahoo KICKR CORE) and one iPad (iPad Pro 11, M1). Other FTMS trainers should work, but nobody has checked.
-- Walls and guardrails can be read from IGN laser sheets, downloaded by hand into `data/cache/lidar3/`, but [that step is broken right now](CHANGELOG.md).
+- Walls and guardrails can be read from IGN laser sheets, downloaded by hand into `data/cache/lidar3/`. Without them, they are placed by rules.
 
 ## Structure
 
