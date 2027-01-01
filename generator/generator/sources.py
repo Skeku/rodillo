@@ -11,6 +11,7 @@ import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -107,6 +108,19 @@ def to_utm(lonlat):
     from pyproj import Transformer
 
     return np.stack(Transformer.from_crs(4326, 25830, always_xy=True).transform(*np.asarray(lonlat).T), 1)
+
+
+@cache
+def _transformer(source: int, target: int):
+    from pyproj import Transformer
+
+    return Transformer.from_crs(source, target, always_xy=True)
+
+
+def change_crs(p, source: int, target: int) -> np.ndarray:
+    """The x and y of `p` in another system: Catalonia and the Balearic Islands publish some data in UTM zone 31 (EPSG:25831)."""
+    p = np.asarray(p, float)
+    return p if source == target else np.stack(_transformer(source, target).transform(*p[:, :2].T), 1)
 
 
 def rectangle_area(lonlat, margin: float) -> Box:

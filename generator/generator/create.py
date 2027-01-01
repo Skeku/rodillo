@@ -249,7 +249,7 @@ def create(file: Path, trim=300, name="", progress=print, destination: Path = RO
     if remaining_count:
         t.notices.append(
             f"Walls and railings not measured in {len(remaining_count)} km²: laser sheets are missing. Download them from {edges.PAGE_URL} and put them in {edges.FOLDER.relative_to(sources.ROOT)}: "
-            + ", ".join(f"{a}-{b}" for a, b in remaining_count)
+            + ", ".join(f"{a}-{b}-H{zone}" for a, b, zone in remaining_count)
         )
 
     progress("Mountain shadows")
