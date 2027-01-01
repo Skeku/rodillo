@@ -74,7 +74,7 @@ def test_without_altitude_the_road_is_evened_out():
     p = np.c_[x, np.full(len(x), 500.0)]
     c = np.arange(800) * 5.0
     z = np.tile(0.07 * c + 4 * np.sin(c * 2 * np.pi / 120), (200, 1)).astype("float32")
-    row = lambda z: np.gradient(z[100, 120:680], 5.0) * 100
+    row = lambda z: np.gradient(z[100], 5.0)[120:680] * 100
     assert row(z).max() > 25 and row(W.follow_ride(z, 5.0, p, None, np.ones(len(x), bool))).max() < 12
 
 
