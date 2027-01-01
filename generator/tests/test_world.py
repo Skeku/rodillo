@@ -65,7 +65,17 @@ def test_the_road_takes_the_recorded_climb_and_the_mountain_stays():
     assert np.allclose(r[150:], 100) and np.allclose(r[:50], 100)
     bridge = np.abs(x - 2000) > 400
     assert np.ptp(W.follow_ride(z, 5.0, p, alt, bridge)[100, 340:460]) < 2
-    assert W.follow_ride(z, 5.0, p, None, bridge) is z
+    assert np.allclose(W.follow_ride(z, 5.0, p, None, bridge), z)
+
+
+def test_without_altitude_the_road_is_evened_out():
+    """A 7 % climb on a model that ripples 8 m every 120: ridden as it is, it would have ramps of over 25 %."""
+    x = np.arange(200, 3800, 5.0)
+    p = np.c_[x, np.full(len(x), 500.0)]
+    c = np.arange(800) * 5.0
+    z = np.tile(0.07 * c + 4 * np.sin(c * 2 * np.pi / 120), (200, 1)).astype("float32")
+    row = lambda z: np.gradient(z[100, 120:680], 5.0) * 100
+    assert row(z).max() > 25 and row(W.follow_ride(z, 5.0, p, None, np.ones(len(x), bool))).max() < 12
 
 
 def test_ground_has_soft_edges_and_keeps_its_place(monkeypatch):

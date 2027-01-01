@@ -12,7 +12,7 @@
 
 ### Outside Spain
 
-`world.py` takes the place of the Spanish sources when the ride is out of their reach, or with `--world`. The relief comes from Terrain Tiles on AWS (about 30 m in Europe) and what covers the ground from ESA WorldCover (10 m), which also gives a made-up color photo. Houses only have what OpenStreetMap says, and trees follow height and latitude. If the ride recorded altitude, the ground near the road moves to it (`follow_ride`). Everything is in the UTM zone of the ride: `Box` carries its `crs`.
+`world.py` takes the place of the Spanish sources when the ride is out of their reach, or with `--world`. The relief comes from Terrain Tiles on AWS (about 30 m in Europe) and what covers the ground from ESA WorldCover (10 m), which also gives a made-up color photo. Houses only have what OpenStreetMap says, and trees follow height and latitude. Near the road, the ground moves to the altitude the ride recorded or, without it, to that of the model evened out along the road (`follow_ride`): the model does not see the shelf a mountain road is cut into. Everything is in the UTM zone of the ride: `Box` carries its `crs`.
 
 ### The `.route` file
 

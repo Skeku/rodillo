@@ -13,6 +13,7 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
 from . import sources
+from .profile import _smooth
 from .sources import Box
 from .species import BEECH, BIRCH, LAUREL, OAK, PINE, RIPARIAN
 from .terrain import MEADOW, SCRUB, WATER, WOODLAND
@@ -78,12 +79,15 @@ def relief(bounds: Box, step: float = 5.0) -> np.ndarray:
     return ndi.map_coordinates(m, [y - y0 * TILE, x - x0 * TILE], order=3, mode="nearest", output="float32")
 
 
-def follow_ride(z, step, p, alt, solid, reach=150.0, drift=3000.0):
+def follow_ride(z, step, p, alt, solid, reach=150.0, drift=3000.0, even=150.0):
     """The barometer knows the road better than a 30 m model: near the road, the ground moves to the height that was recorded.
+
+    Without a recorded height, to that of the model evened out along the road. On a hillside the model does not see the shelf the road is cut
+    into, and a hairpin came out with ramps of 35 %. Real climbs are longer than what is evened out.
 
     `p`: the ride on the grid, in meters. `solid`: where it rides on the ground, not on a bridge or in a tunnel. The slow difference between
     both, over kilometers, is left to the model: it is the barometer drifting with the weather, and out and back would not meet."""
-    if alt is None or solid.sum() < 20 or np.ptp(alt) < 1:
+    if solid.sum() < 20:
         return z
     d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
     x = np.arange(0, d[-1], 10.0)
@@ -92,20 +96,31 @@ def follow_ride(z, step, p, alt, solid, reach=150.0, drift=3000.0):
     _, u = np.unique(d, return_index=True)
     q = np.stack([np.interp(x, d[u], p[u, i]) for i in (0, 1)], 1)
     ground = ndi.map_coordinates(z, [q[:, 1] / step, q[:, 0] / step], order=1, mode="nearest")
-    dif = np.interp(x, d[u][solid[u]], alt[u][solid[u]]) - ground
-    dif -= ndi.gaussian_filter1d(ndi.median_filter(dif, min(len(x) | 1, 31), mode="nearest"), drift / 10 / 2, mode="nearest")
-    dif = ndi.gaussian_filter1d(dif, 2, mode="nearest")
     keep = np.interp(x, d[u], solid[u].astype(float)) > 0.99
+    if not keep.any():
+        return z
+    ground = np.interp(x, x[keep], ground[keep])  # under a bridge it is the valley, not the road
+    if alt is None or np.ptp(alt) < 1:
+        wants = _smooth(ndi.median_filter(ground, 5, mode="nearest"), even, 10.0)
+    else:
+        dif = np.interp(x, d[u][solid[u]], alt[u][solid[u]]) - ground
+        wants = (
+            ground + dif - ndi.gaussian_filter1d(ndi.median_filter(dif, min(len(x) | 1, 31), mode="nearest"), drift / 20, mode="nearest")
+        )
     near = np.zeros(z.shape, bool)
     f, k = (np.clip(np.round(q[:, i] / step).astype(int), 0, n - 1) for i, n in ((1, z.shape[0]), (0, z.shape[1])))
-    near[f, k] = True
-    f, k = np.nonzero(ndi.distance_transform_edt(~near) * step < reach)
-    # Averaged over the nearest points: where the ride passes twice, both count.
-    e, i = cKDTree(q[keep]).query(np.stack([k * step, f * step], 1), k=min(8, int(keep.sum())), workers=-1)
-    w = 1 / (e + 5)
-    t = np.clip(1 - e[:, 0] / reach, 0, 1)
-    r = z.copy()
-    r[f, k] += ((dif[keep][i] * w).sum(1) / w.sum(1) * t * t * (3 - 2 * t)).astype(z.dtype)
+    near[f[keep], k[keep]] = True
+    away, kdtree, q, r = ndi.distance_transform_edt(~near) * step, cKDTree(q[keep]), q[keep], z.copy()
+    # First the hillside and then, closer, what is left at the tips of the hairpins, where the two legs pull at each other.
+    for reach in (reach, 45.0, 20.0):
+        dif = wants[keep] - ndi.map_coordinates(r, [q[:, 1] / step, q[:, 0] / step], order=1, mode="nearest")
+        f, k = np.nonzero(away < reach)
+        # Averaged over the nearest points: where the ride passes twice, both count.
+        e, i = kdtree.query(np.stack([k * step, f * step], 1), k=min(8, len(q)), workers=-1)
+        e, i = e.reshape(len(f), -1), i.reshape(len(f), -1)
+        w = 1 / (e + 5)
+        t = np.clip(1 - e[:, 0] / reach, 0, 1)
+        r[f, k] += ((dif[i] * w).sum(1) / w.sum(1) * t * t * (3 - 2 * t)).astype(z.dtype)
     return r
 
 
