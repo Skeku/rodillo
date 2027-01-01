@@ -11,9 +11,11 @@ Rodillo is in **alpha**: there are no numbered releases yet, so entries go by da
 - **Routes outside Spain**, with approximate scenery: global terrain, land cover and OpenStreetMap houses instead of aerial photo, laser and land registry. Used by itself far from Spain; for Portugal or the south of France, add `--world`. The app marks them as approximate, and [a guide](docs/add-your-country.md) tells how to add the maps of a country. An idea encouraged by [REZVIVO](https://github.com/thpg/rezvivo); no code of theirs is used.
 - `route.py slopes`: recomputes the gradient of routes already created, without downloading anything.
 - The app reads how many watts the trainer can hold and never asks for more.
+- The elevation of the route when getting ready to ride it, with the percentage of every climb and descent.
 
 ### Changed
 
+- Route cards are lower and wider, so more of them fit on the screen.
 - New app icon: an R that is also a rider seen from the side. Made with Blender (`app/tools/icon/icon.py`).
 - Real gradient is felt sooner: short climbs reach the trainer almost as steep as they are, instead of smoothed over their surroundings. Routes created before need `route.py slopes data/routes/*.route`.
 - The four ways to ride fit on one line (Your Ride, Watts, Gradient, Workout) and their explanations are shorter.
